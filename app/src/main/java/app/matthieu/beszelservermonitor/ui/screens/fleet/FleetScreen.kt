@@ -1,0 +1,415 @@
+package app.matthieu.beszelservermonitor.ui.screens.fleet
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.matthieu.beszelservermonitor.R
+import app.matthieu.beszelservermonitor.data.BeszelRepository
+import app.matthieu.beszelservermonitor.data.ChartRange
+import app.matthieu.beszelservermonitor.data.model.AlertRecord
+import app.matthieu.beszelservermonitor.data.model.ContainerHealth
+import app.matthieu.beszelservermonitor.data.model.ContainerRecord
+import app.matthieu.beszelservermonitor.data.model.SystemRecord
+import app.matthieu.beszelservermonitor.data.model.SystemStatus
+import app.matthieu.beszelservermonitor.ui.FloatingNavClearance
+import app.matthieu.beszelservermonitor.ui.Format
+import app.matthieu.beszelservermonitor.ui.Level
+import app.matthieu.beszelservermonitor.ui.WhileVisible
+import app.matthieu.beszelservermonitor.ui.alertLabel
+import app.matthieu.beszelservermonitor.ui.appViewModel
+import app.matthieu.beszelservermonitor.ui.barColor
+import app.matthieu.beszelservermonitor.ui.byUrgency
+import app.matthieu.beszelservermonitor.ui.components.BentoCard
+import app.matthieu.beszelservermonitor.ui.components.BentoIcons
+import app.matthieu.beszelservermonitor.ui.components.EmptyCard
+import app.matthieu.beszelservermonitor.ui.components.ErrorCard
+import app.matthieu.beszelservermonitor.ui.components.LineChart
+import app.matthieu.beszelservermonitor.ui.components.Loading
+import app.matthieu.beszelservermonitor.ui.components.ScreenTitle
+import app.matthieu.beszelservermonitor.ui.level
+import app.matthieu.beszelservermonitor.ui.theme.BentoType
+import app.matthieu.beszelservermonitor.ui.theme.LocalBento
+import app.matthieu.beszelservermonitor.ui.tile
+import android.util.Log
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.Instant
+
+data class FleetState(
+    val loading: Boolean = true,
+    val refreshing: Boolean = false,
+    val error: String? = null,
+    val systems: List<SystemRecord> = emptyList(),
+    val alerts: List<AlertRecord> = emptyList(),
+    val containers: List<ContainerRecord> = emptyList(),
+    /** CPU of the last hour for the featured (most urgent) system. */
+    val featuredCpu: List<Float?> = emptyList(),
+    val featuredId: String? = null,
+    val lastUpdate: Instant? = null,
+)
+
+class FleetViewModel(private val repo: BeszelRepository) : ViewModel() {
+    var state by mutableStateOf(FleetState())
+        private set
+
+    val hubHost: String get() = repo.hubHost
+
+    fun refresh(pull: Boolean = false) {
+        viewModelScope.launch { load(pull) }
+    }
+
+    private suspend fun load(pull: Boolean = false) {
+        state = state.copy(refreshing = pull, error = null)
+        try {
+            coroutineScope {
+                val systems = async { repo.systems() }
+                val alerts = async { runCatching { repo.alerts() }.getOrDefault(emptyList()) }
+                val containers = async { runCatching { repo.containers() }.getOrDefault(emptyList()) }
+                val systemsResult = systems.await()
+                val alertsResult = alerts.await()
+                val containersResult = containers.await()
+                state = state.copy(
+                    loading = false,
+                    refreshing = false,
+                    systems = systemsResult,
+                    alerts = alertsResult,
+                    containers = containersResult,
+                    lastUpdate = Instant.now(),
+                )
+            }
+            loadFeatured()
+        } catch (e: Exception) {
+            state = state.copy(loading = false, refreshing = false, error = e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    private suspend fun loadFeatured() {
+        val featured = featured(state) ?: return
+        val points = try {
+            repo.stats(featured.id, ChartRange.H1)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("FleetViewModel", "featured stats failed", e)
+            return
+        }
+        state = state.copy(featuredId = featured.id, featuredCpu = points.takeLast(30).map { it.stats.cpu.toFloat() })
+    }
+
+    /** Realtime updates while the screen is visible. */
+    suspend fun observe() = coroutineScope {
+        load()
+        launch {
+            repo.live("systems").collect { event ->
+                val record = repo.decode(event, SystemRecord.serializer()) ?: return@collect
+                val list = state.systems.filterNot { it.id == record.id }
+                state = state.copy(
+                    systems = if (event.action == "delete") list else list + record,
+                    lastUpdate = Instant.now(),
+                )
+            }
+        }
+        launch {
+            repo.live("alerts").collect { event ->
+                val record = repo.decode(event, AlertRecord.serializer()) ?: return@collect
+                val list = state.alerts.filterNot { it.id == record.id }
+                state = state.copy(alerts = if (event.action == "delete") list else list + record)
+            }
+        }
+        launch {
+            repo.live("containers").collect { event ->
+                val record = repo.decode(event, ContainerRecord.serializer()) ?: return@collect
+                val list = state.containers.filterNot { it.id == record.id && it.system == record.system }
+                state = state.copy(containers = if (event.action == "delete") list else list + record)
+            }
+        }
+        launch {
+            // The featured sparkline follows the 1-minute aggregates.
+            while (true) {
+                delay(60_000)
+                loadFeatured()
+            }
+        }
+    }
+
+    companion object {
+        fun featured(state: FleetState): SystemRecord? =
+            state.systems.byUrgency(state.alerts).firstOrNull { it.status == SystemStatus.UP }
+    }
+}
+
+@Composable
+fun FleetScreen(onSystem: (String) -> Unit, onAlerts: () -> Unit, onContainers: () -> Unit) {
+    val vm = appViewModel { FleetViewModel(it.repository) }
+    val state = vm.state
+    WhileVisible(vm) { vm.observe() }
+
+    val now by produceState(Instant.now()) {
+        while (true) {
+            delay(1_000); value = Instant.now()
+        }
+    }
+
+    PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = { vm.refresh(pull = true) }, modifier = Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize().navigationBarsPadding(), contentPadding = PaddingValues(bottom = FloatingNavClearance)) {
+            item {
+                val updated = state.lastUpdate?.let { stringResource(R.string.fleet_updated, Format.since(it, now)) }
+                ScreenTitle(
+                    title = stringResource(R.string.fleet_title),
+                    subtitle = listOfNotNull(vm.hubHost.ifBlank { null }, updated).joinToString(" · "),
+                )
+            }
+            when {
+                state.loading -> item { Box(Modifier.height(320.dp)) { Loading() } }
+                state.error != null && state.systems.isEmpty() -> item {
+                    ErrorCard(state.error, onRetry = { vm.refresh() }, modifier = Modifier.padding(16.dp))
+                }
+                state.systems.isEmpty() -> item {
+                    EmptyCard(stringResource(R.string.fleet_empty), Modifier.padding(16.dp))
+                }
+                else -> {
+                    item { Hero(state, onAlerts) }
+                    item { Tiles(state, now, onSystem) }
+                    if (state.containers.isNotEmpty()) item { ContainersCard(state.containers, onContainers) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Hero(state: FleetState, onAlerts: () -> Unit) {
+    val bento = LocalBento.current
+    val systems = state.systems.byUrgency(state.alerts)
+    val active = systems.count { it.status != SystemStatus.PAUSED }
+    val up = systems.count { it.status == SystemStatus.UP }
+    val triggered = state.alerts.count { it.triggered }
+    val levels = systems.map { it.level(state.alerts) }
+    val description = stringResource(
+        R.string.fleet_health_a11y,
+        levels.count { it == Level.OK },
+        levels.count { it == Level.WARN || it == Level.CRIT },
+        levels.count { it == Level.DOWN },
+    )
+
+    BentoCard(
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp).fillMaxWidth().border(1.dp, bento.heroLine, RoundedCornerShape(24.dp)),
+        background = bento.hero,
+        padding = PaddingValues(18.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    buildAnnotatedString {
+                        append(up.toString())
+                        withStyle(SpanStyle(color = Color(0xFF9AA3B2))) { append("/$active") }
+                    },
+                    style = BentoType.display(40.sp),
+                    color = Color.White,
+                )
+                Text(pluralStringResource(R.plurals.fleet_responding, up), style = BentoType.small.copy(fontSize = 13.sp), color = bento.heroMute)
+            }
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (triggered > 0) bento.accent else bento.heroLine)
+                    .clickable(role = Role.Button, onClick = onAlerts)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                Text(
+                    if (triggered > 0) pluralStringResource(R.plurals.fleet_alerts_button, triggered, triggered) else stringResource(R.string.fleet_no_alert),
+                    style = BentoType.label,
+                    color = if (triggered > 0) bento.onAccent else Color.White,
+                )
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(
+            Modifier.fillMaxWidth().semantics { contentDescription = description },
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            levels.forEach { level ->
+                Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp)).background(level.barColor(bento)))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Tiles(state: FleetState, now: Instant, onSystem: (String) -> Unit) {
+    val systems = state.systems.byUrgency(state.alerts)
+    val featured = FleetViewModel.featured(state)
+    val others = systems.filter { it.id != featured?.id }
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        var rest = others
+        if (featured != null) {
+            Row(Modifier.fillMaxWidth().height(246.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FeaturedTile(featured, state, Modifier.weight(1f).fillMaxHeight()) { onSystem(featured.id) }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    rest.take(2).forEach { SystemTile(it, state.alerts, now, Modifier.weight(1f)) { onSystem(it.id) } }
+                    if (rest.size < 2) Spacer(Modifier.weight((2 - rest.size).toFloat()))
+                }
+            }
+            rest = rest.drop(2)
+        }
+        rest.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth().height(118.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { SystemTile(it, state.alerts, now, Modifier.weight(1f)) { onSystem(it.id) } }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeaturedTile(system: SystemRecord, state: FleetState, modifier: Modifier, onClick: () -> Unit) {
+    val bento = LocalBento.current
+    val colors = system.level(state.alerts).tile(bento)
+    val info = system.info
+    val alert = state.alerts.firstOrNull { it.system == system.id && it.triggered && it.name != "Status" }
+    val reason = when {
+        alert != null -> stringResource(R.string.fleet_alert_reason, stringResource(alertLabel(alert.name)), Format.decimal(alert.value, 0))
+        else -> stringResource(R.string.fleet_uptime, Format.uptime(info.uptimeSeconds))
+    }
+    BentoCard(modifier, background = colors.bg, onClick = onClick) {
+        Text(system.name, style = BentoType.title(16.sp), color = bento.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(reason, style = BentoType.small, color = colors.fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.weight(1f))
+        if (state.featuredId == system.id && state.featuredCpu.size > 1) {
+            LineChart(
+                series = listOf(state.featuredCpu),
+                colors = listOf(if (colors.bg == bento.warm) bento.warmStroke else colors.fg),
+                gridColor = Color.Transparent,
+                modifier = Modifier.fillMaxWidth().height(54.dp),
+                description = stringResource(R.string.chart_cpu_hour),
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        BigValue(info.cpu)
+        Text(stringResource(R.string.fleet_cpu_disk, Format.pct(info.diskPct)), style = BentoType.small, color = colors.fg)
+    }
+}
+
+@Composable
+private fun BigValue(pct: Double, size: Int = 40) {
+    val bento = LocalBento.current
+    Text(
+        buildAnnotatedString {
+            append(Format.decimal(pct, 0))
+            withStyle(SpanStyle(fontSize = (size / 2).sp)) { append("%") }
+        },
+        style = BentoType.display(size.sp),
+        color = bento.ink,
+    )
+}
+
+@Composable
+private fun SystemTile(system: SystemRecord, alerts: List<AlertRecord>, now: Instant, modifier: Modifier, onClick: () -> Unit) {
+    val bento = LocalBento.current
+    val level = system.level(alerts)
+    val colors = level.tile(bento)
+    val info = system.info
+    val (big, sub) = when (system.status) {
+        SystemStatus.DOWN -> Format.since(Format.parseDate(system.updated), now) to stringResource(R.string.status_down)
+        SystemStatus.PAUSED -> "—" to stringResource(R.string.status_paused)
+        SystemStatus.PENDING -> "…" to stringResource(R.string.status_pending)
+        SystemStatus.UP -> {
+            val second = if (info.diskPct > info.memPct) {
+                stringResource(R.string.fleet_cpu_disk, Format.pct(info.diskPct))
+            } else {
+                stringResource(R.string.fleet_cpu_ram, Format.pct(info.memPct))
+            }
+            Format.pct(info.cpu) to second
+        }
+    }
+    BentoCard(
+        modifier.fillMaxWidth().fillMaxHeight(),
+        background = colors.bg,
+        dashed = colors.dashed,
+        padding = PaddingValues(14.dp),
+        onClick = onClick,
+    ) {
+        Text(system.name, style = BentoType.title(), color = bento.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.weight(1f))
+        Text(big, style = BentoType.display(28.sp), color = bento.ink, maxLines = 1)
+        Text(sub, style = BentoType.small, color = colors.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun ContainersCard(containers: List<ContainerRecord>, onClick: () -> Unit) {
+    val bento = LocalBento.current
+    val unhealthy = containers.filter { it.health == ContainerHealth.UNHEALTHY }
+    val stopped = containers.filter { !it.isRunning }
+    val problems = unhealthy.map { stringResource(R.string.container_unhealthy_name, it.name) } +
+        stopped.map { stringResource(R.string.container_stopped_name, it.name) }
+    Row(
+        Modifier
+            .padding(start = 16.dp, end = 16.dp, top = 10.dp)
+            .fillMaxWidth()
+            .height(72.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(bento.surf)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(BentoIcons.Containers, contentDescription = null, tint = bento.ink, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(pluralStringResource(R.plurals.containers_count, containers.size, containers.size), style = BentoType.title(), color = bento.ink)
+            Text(
+                if (problems.isEmpty()) stringResource(R.string.containers_all_healthy) else problems.joinToString(" · "),
+                style = BentoType.small,
+                color = if (problems.isEmpty()) bento.mute else bento.hotFg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(BentoIcons.Chevron, contentDescription = null, tint = bento.mute, modifier = Modifier.size(18.dp))
+    }
+}

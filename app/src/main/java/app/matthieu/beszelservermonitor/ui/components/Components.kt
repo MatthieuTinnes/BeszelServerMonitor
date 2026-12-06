@@ -1,0 +1,320 @@
+package app.matthieu.beszelservermonitor.ui.components
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.matthieu.beszelservermonitor.R
+import app.matthieu.beszelservermonitor.ui.theme.BentoType
+import app.matthieu.beszelservermonitor.ui.theme.LocalBento
+
+/** A rounded Bento tile. [dashed] draws the 2 dp dashed outline used for offline systems. */
+@Composable
+fun BentoCard(
+    modifier: Modifier = Modifier,
+    background: Color = LocalBento.current.surf,
+    radius: Dp = 24.dp,
+    dashed: Color? = null,
+    padding: PaddingValues = PaddingValues(16.dp),
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val shape = RoundedCornerShape(radius)
+    var m = modifier.clip(shape).background(background)
+    if (dashed != null) {
+        m = m.drawBehind {
+            val stroke = 2.dp.toPx()
+            drawRoundRect(
+                color = dashed,
+                topLeft = Offset(stroke / 2, stroke / 2),
+                size = size.copy(width = size.width - stroke, height = size.height - stroke),
+                cornerRadius = CornerRadius(radius.toPx() - stroke / 2),
+                style = Stroke(width = stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))),
+            )
+        }
+    }
+    if (onClick != null) m = m.clickable(role = Role.Button, onClick = onClick)
+    Column(m.padding(padding), content = content)
+}
+
+/** Square 48 dp icon button with a 16 dp radius, as in the design's headers. */
+@Composable
+fun SquareIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    background: Color = LocalBento.current.surf,
+    tint: Color = LocalBento.current.ink,
+) {
+    Box(
+        modifier
+            .size(48.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(background)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+    }
+}
+
+@Composable
+fun StatusDot(color: Color, size: Dp = 8.dp) {
+    Box(Modifier.size(size).clip(CircleShape).background(color))
+}
+
+/** Horizontal usage bar (Docker memory, filesystems). */
+@Composable
+fun UsageBar(fraction: Float, color: Color, modifier: Modifier = Modifier, height: Dp = 8.dp) {
+    val bento = LocalBento.current
+    Box(modifier.height(height).clip(RoundedCornerShape(height / 2)).background(bento.track)) {
+        Box(
+            Modifier
+                .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                .height(height)
+                .clip(RoundedCornerShape(height / 2))
+                .background(color),
+        )
+    }
+}
+
+/** Pill chip used for tabs and filters. */
+@Composable
+fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val bento = LocalBento.current
+    Box(
+        modifier
+            .height(40.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (selected) bento.inv else bento.surf)
+            .clickable(role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, style = BentoType.label, color = if (selected) bento.invInk else bento.ink, maxLines = 1)
+    }
+}
+
+@Composable
+fun ChipRow(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        options.forEachIndexed { i, label -> Chip(label, i == selected, { onSelect(i) }) }
+    }
+}
+
+/** Line chart with optional second series; null values break the line (gaps in data). */
+@Composable
+fun LineChart(
+    series: List<List<Float?>>,
+    colors: List<Color>,
+    modifier: Modifier = Modifier,
+    max: Float? = null,
+    gridColor: Color = Color(0xFF2B313B),
+    description: String = "",
+) {
+    Canvas(modifier.semantics { contentDescription = description }) {
+        val top = series.flatten().filterNotNull().maxOrNull() ?: 0f
+        val yMax = (max ?: (top * 1.15f)).coerceAtLeast(1e-6f)
+        for (i in 1..3) {
+            val y = size.height * i / 4f
+            drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
+        }
+        series.forEachIndexed { index, points ->
+            if (points.size < 2) return@forEachIndexed
+            val path = Path()
+            var drawing = false
+            points.forEachIndexed { i, v ->
+                if (v == null) {
+                    drawing = false
+                } else {
+                    val x = size.width * i / (points.size - 1)
+                    val y = size.height - (v / yMax).coerceIn(0f, 1f) * (size.height - 2.dp.toPx()) - 1.dp.toPx()
+                    if (drawing) path.lineTo(x, y) else path.moveTo(x, y)
+                    drawing = true
+                }
+            }
+            drawPath(
+                path,
+                colors.getOrElse(index) { colors.last() },
+                style = Stroke(
+                    width = (if (index == 0) 2.2f else 1.6f).dp.toPx(),
+                    join = StrokeJoin.Round,
+                    cap = StrokeCap.Round,
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+fun Loading(modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(color = LocalBento.current.ink, strokeWidth = 3.dp, modifier = Modifier.size(32.dp))
+    }
+}
+
+/** Error card with a retry action. */
+@Composable
+fun ErrorCard(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    val bento = LocalBento.current
+    BentoCard(modifier.fillMaxWidth(), background = bento.hot, onClick = onRetry) {
+        Text(stringResource(R.string.error_title), style = BentoType.title(), color = bento.hotFg)
+        Spacer(Modifier.height(4.dp))
+        Text(message, style = BentoType.small, color = bento.hotFg)
+        Spacer(Modifier.height(8.dp))
+        Text(stringResource(R.string.action_retry), style = BentoType.label, color = bento.ink)
+    }
+}
+
+@Composable
+fun EmptyCard(text: String, modifier: Modifier = Modifier) {
+    val bento = LocalBento.current
+    BentoCard(modifier.fillMaxWidth()) {
+        Text(text, style = BentoType.small, color = bento.mute)
+    }
+}
+
+/** Header of a top-level screen: big title, subtitle, optional trailing button. */
+@Composable
+fun ScreenTitle(title: String, subtitle: String?, modifier: Modifier = Modifier, trailing: @Composable (() -> Unit)? = null) {
+    val bento = LocalBento.current
+    Row(modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 26.dp), verticalAlignment = Alignment.Bottom) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (subtitle != null) {
+                Text(subtitle, style = BentoType.small, color = bento.mute, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text(title, style = BentoType.display(30.sp), color = bento.ink)
+        }
+        trailing?.invoke()
+    }
+}
+
+/** Header of a sub-screen: back button, title and subtitle, optional trailing button. */
+@Composable
+fun DetailHeader(
+    title: String,
+    subtitle: String?,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    trailing: @Composable (() -> Unit)? = null,
+) {
+    val bento = LocalBento.current
+    Row(
+        modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        SquareIconButton(BentoIcons.Back, stringResource(R.string.action_back), onBack)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = BentoType.display(22.sp), color = bento.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!subtitle.isNullOrBlank()) {
+                Text(subtitle, style = BentoType.small, color = bento.mute, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        trailing?.invoke()
+    }
+}
+
+/** Bottom sheet showing logs or JSON in a monospace, selectable, scrollable block. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TextSheet(title: String, text: String?, loading: Boolean, error: String?, onDismiss: () -> Unit) {
+    val bento = LocalBento.current
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = bento.surf,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).navigationBarsPadding()) {
+            Text(title, style = BentoType.title(17.sp), color = bento.ink)
+            Spacer(Modifier.height(12.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(480.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(bento.hero)
+                    .border(1.dp, bento.heroLine, RoundedCornerShape(16.dp)),
+            ) {
+                when {
+                    loading -> Loading()
+                    error != null -> Text(error, style = BentoType.small, color = Color(0xFFFCA5A5), modifier = Modifier.padding(12.dp))
+                    text.isNullOrBlank() -> Text(stringResource(R.string.logs_empty), style = BentoType.small, color = bento.heroMute, modifier = Modifier.padding(12.dp))
+                    else -> SelectionContainer {
+                        Text(
+                            text,
+                            style = BentoType.mono,
+                            color = Color(0xFFE8EAED),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState(Int.MAX_VALUE))
+                                .horizontalScroll(rememberScrollState())
+                                .padding(12.dp),
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+fun Gap(size: Dp) = Spacer(Modifier.size(size))
+
+@Composable
+fun HGap(size: Dp) = Spacer(Modifier.width(size))
+

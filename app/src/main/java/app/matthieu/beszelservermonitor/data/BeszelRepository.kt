@@ -1,0 +1,196 @@
+package app.matthieu.beszelservermonitor.data
+
+import app.matthieu.beszelservermonitor.data.local.Session
+import app.matthieu.beszelservermonitor.data.local.SessionStore
+import app.matthieu.beszelservermonitor.data.model.AlertHistoryRecord
+import app.matthieu.beszelservermonitor.data.model.AlertRecord
+import app.matthieu.beszelservermonitor.data.model.AuthResponse
+import app.matthieu.beszelservermonitor.data.model.ContainerInfoResponse
+import app.matthieu.beszelservermonitor.data.model.ContainerRecord
+import app.matthieu.beszelservermonitor.data.model.ContainerStatsRecord
+import app.matthieu.beszelservermonitor.data.model.HubInfo
+import app.matthieu.beszelservermonitor.data.model.LogsResponse
+import app.matthieu.beszelservermonitor.data.model.RealtimeEvent
+import app.matthieu.beszelservermonitor.data.model.SmartDeviceRecord
+import app.matthieu.beszelservermonitor.data.model.StatsRecord
+import app.matthieu.beszelservermonitor.data.model.SystemDetails
+import app.matthieu.beszelservermonitor.data.model.SystemRecord
+import app.matthieu.beszelservermonitor.data.model.SystemdServiceRecord
+import app.matthieu.beszelservermonitor.data.remote.HubException
+import app.matthieu.beszelservermonitor.data.remote.PocketBaseClient
+import app.matthieu.beszelservermonitor.data.remote.PocketBaseClient.Companion.quote
+import app.matthieu.beszelservermonitor.data.remote.RealtimeClient
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+
+sealed interface SessionState {
+    data object Loading : SessionState
+    data object LoggedOut : SessionState
+    data class LoggedIn(val session: Session) : SessionState
+}
+
+/** Chart ranges of the web UI, with the `system_stats` aggregation type each one reads. */
+enum class ChartRange(val type: String, val seconds: Long, val intervalSeconds: Long) {
+    H1("1m", 3_600, 60),
+    H12("10m", 12 * 3_600, 600),
+    H24("20m", 24 * 3_600, 1_200),
+    W1("120m", 7 * 24 * 3_600, 7_200),
+    D30("480m", 30 * 24 * 3_600, 28_800),
+}
+
+class BeszelRepository(
+    private val pb: PocketBaseClient,
+    private val realtime: RealtimeClient,
+    private val store: SessionStore,
+    private val appScope: CoroutineScope,
+) {
+    private val _session = MutableStateFlow<SessionState>(SessionState.Loading)
+    val session: StateFlow<SessionState> = _session.asStateFlow()
+
+    init {
+        appScope.launch {
+            pb.unauthorized.collect { expire() }
+        }
+    }
+
+    // ---- Auth ----------------------------------------------------------------------------
+
+    suspend fun restore() {
+        val saved = store.load()
+        if (saved == null) {
+            _session.value = SessionState.LoggedOut
+            return
+        }
+        pb.setBaseUrl(saved.hubUrl)
+        pb.token = saved.token
+        _session.value = SessionState.LoggedIn(saved)
+        // Refresh the token in the background; a network error keeps the stored session.
+        appScope.launch {
+            try {
+                val auth = pb.post("api/collections/users/auth-refresh", JsonObject(emptyMap()), AuthResponse.serializer())
+                pb.token = auth.token
+                store.updateToken(auth.token)
+            } catch (e: HubException) {
+                if (e.status == 401 || e.status == 403 || e.status == 404) expire()
+            }
+        }
+    }
+
+    suspend fun login(hubUrl: String, email: String, password: String) {
+        pb.setBaseUrl(hubUrl)
+        pb.token = null
+        val auth = pb.post(
+            "api/collections/users/auth-with-password",
+            JsonObject(mapOf("identity" to JsonPrimitive(email.trim()), "password" to JsonPrimitive(password))),
+            AuthResponse.serializer(),
+        )
+        pb.token = auth.token
+        val session = Session(pb.baseUrl.toString(), auth.token, auth.record.email.ifBlank { email.trim() }, auth.record.role)
+        store.save(session)
+        _session.value = SessionState.LoggedIn(session)
+    }
+
+    suspend fun logout() {
+        realtime.reset()
+        pb.token = null
+        store.clearToken()
+        _session.value = SessionState.LoggedOut
+    }
+
+    private suspend fun expire() {
+        if (_session.value is SessionState.LoggedIn) logout()
+    }
+
+    val hubHost: String get() = pb.baseUrl?.let { url -> url.host + (if (url.port != defaultPort(url.scheme)) ":${url.port}" else "") } ?: ""
+
+    private fun defaultPort(scheme: String) = if (scheme == "https") 443 else 80
+
+    // ---- Records -------------------------------------------------------------------------
+
+    suspend fun hubInfo(): HubInfo = pb.get("api/beszel/info", HubInfo.serializer())
+
+    suspend fun systems(): List<SystemRecord> =
+        pb.fullList("systems", SystemRecord.serializer(), sort = "+name", fields = "id,name,status,host,port,info,updated")
+
+    suspend fun system(id: String): SystemRecord =
+        pb.get("api/collections/systems/records/$id", SystemRecord.serializer())
+
+    suspend fun systemDetails(systemId: String): SystemDetails? =
+        pb.list("system_details", SystemDetails.serializer(), perPage = 1, filter = "system=${quote(systemId)}").items.firstOrNull()
+
+    suspend fun stats(systemId: String, range: ChartRange): List<StatsRecord> = pb.fullList(
+        "system_stats",
+        StatsRecord.serializer(),
+        filter = "system=${quote(systemId)} && type=${quote(range.type)} && created > ${quote(since(range))}",
+        sort = "created",
+        fields = "created,stats",
+    )
+
+    suspend fun containerStats(systemId: String, range: ChartRange): List<ContainerStatsRecord> = pb.fullList(
+        "container_stats",
+        ContainerStatsRecord.serializer(),
+        filter = "system=${quote(systemId)} && type=${quote(range.type)} && created > ${quote(since(range))}",
+        sort = "created",
+        fields = "created,stats",
+    )
+
+    suspend fun containers(systemId: String? = null): List<ContainerRecord> = pb.fullList(
+        "containers",
+        ContainerRecord.serializer(),
+        filter = systemId?.let { "system=${quote(it)}" },
+        sort = "-memory",
+    )
+
+    suspend fun systemdServices(systemId: String): List<SystemdServiceRecord> = pb.fullList(
+        "systemd_services",
+        SystemdServiceRecord.serializer(),
+        filter = "system=${quote(systemId)}",
+        sort = "name",
+    )
+
+    suspend fun smartDevices(systemId: String): List<SmartDeviceRecord> = pb.fullList(
+        "smart_devices",
+        SmartDeviceRecord.serializer(),
+        filter = "system=${quote(systemId)}",
+        sort = "name",
+        fields = "id,system,name,model,state,capacity,temp,firmware,serial,type,hours,cycles",
+    )
+
+    suspend fun alerts(): List<AlertRecord> = pb.fullList("alerts", AlertRecord.serializer(), sort = "name")
+
+    suspend fun alertHistory(limit: Int = 100): List<AlertHistoryRecord> =
+        pb.list("alerts_history", AlertHistoryRecord.serializer(), perPage = limit, sort = "-created").items
+
+    suspend fun containerLogs(systemId: String, containerId: String): String =
+        pb.get("api/beszel/containers/logs", LogsResponse.serializer(), mapOf("system" to systemId, "container" to containerId)).logs
+
+    suspend fun containerInfo(systemId: String, containerId: String): String =
+        pb.get("api/beszel/containers/info", ContainerInfoResponse.serializer(), mapOf("system" to systemId, "container" to containerId)).info
+
+    suspend fun serviceLogs(systemId: String, service: String): String =
+        pb.get("api/beszel/systemd/logs", LogsResponse.serializer(), mapOf("system" to systemId, "service" to service)).logs
+
+    // ---- Realtime ------------------------------------------------------------------------
+
+    fun live(topic: String): Flow<RealtimeEvent> = realtime.subscribe(topic)
+
+    fun <T> decode(event: RealtimeEvent, serializer: kotlinx.serialization.KSerializer<T>): T? =
+        runCatching { pb.json.decodeFromJsonElement(serializer, event.record) }.getOrNull()
+
+    private fun since(range: ChartRange): String =
+        PB_DATE.format(Instant.now().minusSeconds(range.seconds))
+
+    companion object {
+        /** PocketBase filter date format (UTC), as getPbTimestamp() in the web UI. */
+        val PB_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneOffset.UTC)
+    }
+}

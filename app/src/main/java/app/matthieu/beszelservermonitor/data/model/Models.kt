@@ -1,0 +1,315 @@
+package app.matthieu.beszelservermonitor.data.model
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+/*
+ * Records of the Beszel hub (PocketBase collections), as of Beszel 0.21.
+ * Field names follow the hub's compact JSON keys; see internal/entities/system/system.go
+ * and internal/migrations in henrygd/beszel. Every field has a default so older hubs and
+ * agents that omit keys still parse.
+ */
+
+@Serializable
+data class ListResult<T>(
+    val page: Int = 1,
+    val perPage: Int = 0,
+    val totalItems: Int = -1,
+    val totalPages: Int = -1,
+    val items: List<T> = emptyList(),
+)
+
+@Serializable
+data class AuthResponse(
+    val token: String,
+    val record: UserRecord,
+)
+
+@Serializable
+data class UserRecord(
+    val id: String = "",
+    val email: String = "",
+    val username: String = "",
+    val role: String = "",
+)
+
+@Serializable
+data class HubInfo(
+    @SerialName("v") val version: String = "",
+    val key: String = "",
+)
+
+enum class SystemStatus { UP, DOWN, PAUSED, PENDING;
+
+    companion object {
+        fun from(value: String) = when (value) {
+            "up" -> UP
+            "down" -> DOWN
+            "paused" -> PAUSED
+            else -> PENDING
+        }
+    }
+}
+
+@Serializable
+data class SystemRecord(
+    val id: String,
+    val name: String = "",
+    @SerialName("status") val rawStatus: String = "pending",
+    val host: String = "",
+    val port: String = "",
+    val info: SystemInfo = SystemInfo(),
+    val updated: String = "",
+) {
+    val status: SystemStatus get() = SystemStatus.from(rawStatus)
+}
+
+/** The `info` field of a system: the latest summary sent by its agent. */
+@Serializable
+data class SystemInfo(
+    @SerialName("h") val hostname: String = "",
+    @SerialName("k") val kernel: String = "",
+    @SerialName("c") val cores: Int = 0,
+    @SerialName("t") val threads: Int = 0,
+    @SerialName("m") val cpuModel: String = "",
+    @SerialName("u") val uptimeSeconds: Long = 0,
+    val cpu: Double = 0.0,
+    @SerialName("mp") val memPct: Double = 0.0,
+    @SerialName("dp") val diskPct: Double = 0.0,
+    /** Deprecated bandwidth in MB/s, used when [bandwidthBytes] is absent. */
+    @SerialName("b") val bandwidthMb: Double = 0.0,
+    @SerialName("bb") val bandwidthBytes: Long = 0,
+    @SerialName("v") val agentVersion: String = "",
+    @SerialName("g") val gpuPct: Double = 0.0,
+    @SerialName("dt") val dashboardTemp: Double = 0.0,
+    @SerialName("os") val os: Int = 0,
+    @SerialName("la") val loadAvg: List<Double> = emptyList(),
+    @SerialName("efs") val extraFsPct: Map<String, Double> = emptyMap(),
+    /** [total services, failed services] */
+    @SerialName("sv") val services: List<Int> = emptyList(),
+    /** [percent, charge state] */
+    @SerialName("bat") val battery: List<Int> = emptyList(),
+    @SerialName("rdn") val rootDiskName: String = "",
+    /** [total updates, security updates] */
+    @SerialName("pu") val packageUpdates: List<Int> = emptyList(),
+    @SerialName("jl") val systemdLogs: Boolean = false,
+    @SerialName("p") val podman: Boolean = false,
+) {
+    val bandwidthBytesPerSec: Long
+        get() = if (bandwidthBytes > 0) bandwidthBytes else (bandwidthMb * 1024 * 1024).toLong()
+    val failedServices: Int get() = services.getOrNull(1) ?: 0
+    val totalServices: Int get() = services.getOrNull(0) ?: 0
+}
+
+/** `system_details`: static host facts (newer agents; older ones put them in [SystemInfo]). */
+@Serializable
+data class SystemDetails(
+    val id: String = "",
+    val system: String = "",
+    val hostname: String = "",
+    val os: Int = 0,
+    @SerialName("os_name") val osName: String = "",
+    val kernel: String = "",
+    val cpu: String = "",
+    val arch: String = "",
+    val cores: Int = 0,
+    val threads: Int = 0,
+    val memory: Long = 0,
+    val podman: Boolean = false,
+)
+
+/** One point of `system_stats`. */
+@Serializable
+data class StatsRecord(
+    val created: String = "",
+    val stats: SystemStats = SystemStats(),
+)
+
+@Serializable
+data class SystemStats(
+    val cpu: Double = 0.0,
+    @SerialName("m") val memGb: Double = 0.0,
+    @SerialName("mu") val memUsedGb: Double = 0.0,
+    @SerialName("mp") val memPct: Double = 0.0,
+    @SerialName("mb") val memBuffCacheGb: Double = 0.0,
+    @SerialName("s") val swapGb: Double = 0.0,
+    @SerialName("su") val swapUsedGb: Double = 0.0,
+    @SerialName("d") val diskTotalGb: Double = 0.0,
+    @SerialName("du") val diskUsedGb: Double = 0.0,
+    @SerialName("dp") val diskPct: Double = 0.0,
+    @SerialName("dr") val diskReadMb: Double = 0.0,
+    @SerialName("dw") val diskWriteMb: Double = 0.0,
+    @SerialName("ns") val netSentMb: Double = 0.0,
+    @SerialName("nr") val netRecvMb: Double = 0.0,
+    /** [sent, received] bytes per second */
+    @SerialName("b") val bandwidth: List<Long> = emptyList(),
+    @SerialName("t") val temperatures: Map<String, Double> = emptyMap(),
+    @SerialName("efs") val extraFs: Map<String, FsStats> = emptyMap(),
+    @SerialName("g") val gpus: Map<String, GpuStats> = emptyMap(),
+    @SerialName("la") val loadAvg: List<Double> = emptyList(),
+    @SerialName("bat") val battery: List<Int> = emptyList(),
+    /** [read, write] bytes per second */
+    @SerialName("dio") val diskIo: List<Long> = emptyList(),
+    @SerialName("f") val fans: Map<String, Int> = emptyMap(),
+    /** [total, used, buff/cache, zfs arc] bytes */
+    @SerialName("mem") val memBytes: List<Long> = emptyList(),
+    /** [total, used] bytes */
+    @SerialName("swap") val swapBytes: List<Long> = emptyList(),
+) {
+    val memTotalBytes: Long get() = memBytes.getOrNull(0) ?: gb(memGb)
+    val memUsedBytes: Long get() = memBytes.getOrNull(1) ?: gb(memUsedGb)
+    val swapTotalBytes: Long get() = swapBytes.getOrNull(0) ?: gb(swapGb)
+    val swapUsedBytes: Long get() = swapBytes.getOrNull(1) ?: gb(swapUsedGb)
+    val netSentBps: Long get() = bandwidth.getOrNull(0) ?: mb(netSentMb)
+    val netRecvBps: Long get() = bandwidth.getOrNull(1) ?: mb(netRecvMb)
+    val diskReadBps: Long get() = diskIo.getOrNull(0) ?: mb(diskReadMb)
+    val diskWriteBps: Long get() = diskIo.getOrNull(1) ?: mb(diskWriteMb)
+    val maxTemperature: Double? get() = temperatures.values.maxOrNull()
+
+    private fun gb(v: Double) = (v * 1024 * 1024 * 1024).toLong()
+    private fun mb(v: Double) = (v * 1024 * 1024).toLong()
+}
+
+@Serializable
+data class FsStats(
+    @SerialName("d") val totalGb: Double = 0.0,
+    @SerialName("du") val usedGb: Double = 0.0,
+    @SerialName("rb") val readBps: Long = 0,
+    @SerialName("wb") val writeBps: Long = 0,
+) {
+    val pct: Double get() = if (totalGb > 0) usedGb / totalGb * 100 else 0.0
+}
+
+@Serializable
+data class GpuStats(
+    @SerialName("n") val name: String = "",
+    @SerialName("u") val usage: Double = 0.0,
+    @SerialName("mu") val memUsed: Double = 0.0,
+    @SerialName("mt") val memTotal: Double = 0.0,
+    @SerialName("p") val power: Double = 0.0,
+)
+
+/** One point of `container_stats`: every container of a system at that time. */
+@Serializable
+data class ContainerStatsRecord(
+    val created: String = "",
+    val stats: List<ContainerStat> = emptyList(),
+)
+
+@Serializable
+data class ContainerStat(
+    @SerialName("n") val name: String = "",
+    @SerialName("c") val cpu: Double = 0.0,
+    /** MB */
+    @SerialName("m") val mem: Double = 0.0,
+)
+
+enum class ContainerHealth { NONE, STARTING, HEALTHY, UNHEALTHY;
+
+    companion object {
+        fun from(value: Int) = entries.getOrElse(value) { NONE }
+    }
+}
+
+/** `containers`: the live state of one Docker / Podman container. */
+@Serializable
+data class ContainerRecord(
+    val id: String,
+    val system: String = "",
+    val name: String = "",
+    val status: String = "",
+    @SerialName("health") val rawHealth: Int = 0,
+    val cpu: Double = 0.0,
+    /** MB */
+    val memory: Double = 0.0,
+    /** MB/s */
+    val net: Double = 0.0,
+    val image: String = "",
+    val ports: String = "",
+    /** Unix milliseconds */
+    val updated: Long = 0,
+    val updatable: Boolean = false,
+) {
+    val health: ContainerHealth get() = ContainerHealth.from(rawHealth)
+    val isRunning: Boolean get() = status.startsWith("Up", ignoreCase = true)
+}
+
+enum class ServiceState { ACTIVE, INACTIVE, FAILED, ACTIVATING, DEACTIVATING, RELOADING;
+
+    companion object {
+        fun from(value: Int) = entries.getOrElse(value) { INACTIVE }
+    }
+}
+
+@Serializable
+data class SystemdServiceRecord(
+    val id: String,
+    val system: String = "",
+    val name: String = "",
+    @SerialName("state") val rawState: Int = 1,
+    val sub: Int = 4,
+    val cpu: Double = 0.0,
+    val cpuPeak: Double = 0.0,
+    /** bytes */
+    val memory: Long = 0,
+    val memPeak: Long = 0,
+    val updated: Long = 0,
+) {
+    val state: ServiceState get() = ServiceState.from(rawState)
+}
+
+@Serializable
+data class SmartDeviceRecord(
+    val id: String,
+    val system: String = "",
+    val name: String = "",
+    val model: String = "",
+    val state: String = "",
+    /** bytes */
+    val capacity: Long = 0,
+    val temp: Double = 0.0,
+    val firmware: String = "",
+    val serial: String = "",
+    val type: String = "",
+    val hours: Long = 0,
+    val cycles: Long = 0,
+) {
+    val healthy: Boolean get() = state.equals("PASSED", true) || state.equals("OK", true)
+}
+
+@Serializable
+data class AlertRecord(
+    val id: String,
+    val system: String = "",
+    val name: String = "",
+    val value: Double = 0.0,
+    /** minutes the value must stay above the threshold */
+    val min: Double = 0.0,
+    val triggered: Boolean = false,
+    val updated: String = "",
+)
+
+@Serializable
+data class AlertHistoryRecord(
+    val id: String,
+    val system: String = "",
+    @SerialName("alert_id") val alertId: String = "",
+    val name: String = "",
+    val value: Double = 0.0,
+    val created: String = "",
+    /** empty while the alert is still active */
+    val resolved: String = "",
+)
+
+@Serializable
+data class LogsResponse(val logs: String = "")
+
+@Serializable
+data class ContainerInfoResponse(val info: String = "")
+
+/** A PocketBase realtime event for a record of a subscribed collection. */
+data class RealtimeEvent(
+    val topic: String,
+    val action: String,
+    val record: kotlinx.serialization.json.JsonObject,
+)

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Beszel hubs often live on a LAN without TLS (http://beszel.lan:8090), as the web UI allows.
+     Cleartext is permitted so those hubs work; the login screen warns when the URL is http. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

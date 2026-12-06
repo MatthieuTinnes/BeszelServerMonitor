@@ -1,0 +1,251 @@
+<resources>
+    <string name="app_name">Beszel Monitor</string>
+
+    <!-- Navigation & common actions -->
+    <string name="nav_fleet">Fleet</string>
+    <string name="nav_containers">Containers</string>
+    <string name="nav_alerts">Alerts</string>
+    <string name="nav_settings">Settings</string>
+    <string name="action_back">Back</string>
+    <string name="action_retry">Tap to retry</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_logs">View logs</string>
+    <string name="action_details">Details</string>
+    <string name="action_journal">Journal</string>
+    <string name="action_open_system">Open system</string>
+    <string name="error_title">Could not reach the hub</string>
+    <string name="logs_empty">Nothing to show.</string>
+
+    <!-- Login -->
+    <string name="login_kicker">Beszel for Android</string>
+    <string name="login_title">Connect your hub</string>
+    <string name="login_hero_title">Your fleet in your pocket</string>
+    <string name="login_hero_body">Sign in with the same account as the Beszel web UI. Your data stays between this phone and your hub.</string>
+    <string name="login_hub_url">Hub URL</string>
+    <string name="login_email">Email</string>
+    <string name="login_password">Password</string>
+    <string name="login_show_password">Show password</string>
+    <string name="login_hide_password">Hide password</string>
+    <string name="login_http_warning">This hub uses http: your password and data travel unencrypted. Prefer https outside your local network.</string>
+    <string name="login_submit">Sign in</string>
+    <string name="login_error_credentials">Wrong email or password.</string>
+    <string name="login_error_network">Could not reach the hub: %1$s</string>
+    <string name="login_footer">OAuth / OIDC sign-in and multiple hubs will come in a later version.</string>
+
+    <!-- Fleet -->
+    <string name="fleet_title">My fleet</string>
+    <string name="fleet_updated">updated %1$s ago</string>
+    <string name="fleet_empty">No system yet. Add one from the Beszel web UI.</string>
+    <plurals name="fleet_responding">
+        <item quantity="one">system responding</item>
+        <item quantity="other">systems responding</item>
+    </plurals>
+    <plurals name="fleet_alerts_button">
+        <item quantity="one">%d alert →</item>
+        <item quantity="other">%d alerts →</item>
+    </plurals>
+    <string name="fleet_no_alert">No alert</string>
+    <string name="fleet_health_a11y">Health: %1$d normal, %2$d alerting, %3$d offline</string>
+    <string name="fleet_alert_reason">%1$s · threshold %2$s</string>
+    <string name="fleet_uptime">Up %1$s</string>
+    <string name="fleet_cpu_disk">CPU · disk %1$s</string>
+    <string name="fleet_cpu_ram">CPU · RAM %1$s</string>
+    <string name="chart_cpu_hour">CPU over the last hour</string>
+    <string name="status_down">offline</string>
+    <string name="status_paused">paused</string>
+    <string name="status_pending">waiting for the agent</string>
+    <plurals name="containers_count">
+        <item quantity="one">%d container</item>
+        <item quantity="other">%d containers</item>
+    </plurals>
+    <string name="containers_all_healthy">All healthy</string>
+    <string name="container_unhealthy_name">%1$s unhealthy</string>
+    <string name="container_stopped_name">%1$s stopped</string>
+
+    <!-- System detail -->
+    <string name="system_info">System information</string>
+    <string name="system_cores">%1$d c</string>
+    <string name="system_up">up %1$s</string>
+    <string name="system_agent">agent %1$s</string>
+    <string name="system_down_since">Offline for %1$s</string>
+    <string name="system_paused_banner">Paused: the hub is not collecting data.</string>
+    <string name="system_docker_count">Docker · %1$d containers</string>
+    <string name="system_podman_count">Podman · %1$d containers</string>
+    <string name="system_sorted_by_memory">by memory</string>
+    <string name="chart_cpu">CPU · host + containers</string>
+    <string name="chart_memory">Memory</string>
+    <string name="chart_disk">Disk usage</string>
+    <string name="chart_disk_io">Disk I/O · read + write</string>
+    <string name="chart_network">Network · in + out</string>
+    <string name="chart_load">Load average 1 · 5 · 15</string>
+    <string name="chart_temperature">Temperature (max)</string>
+    <string name="chart_gpu">GPU</string>
+    <string name="chart_no_data">No data for this period</string>
+    <string name="chart_pager_a11y">Chart %1$d of %2$d, swipe for more</string>
+    <string name="range_1h">1 h</string>
+    <string name="range_12h">12 h</string>
+    <string name="range_24h">24 h</string>
+    <string name="range_1w">1 w</string>
+    <string name="range_30d">30 d</string>
+    <string name="tile_memory">Memory</string>
+    <string name="tile_memory_alert">Memory · alert</string>
+    <string name="tile_memory_sub">%1$s / %2$s · swap %3$s</string>
+    <string name="tile_disk">Disk %1$s</string>
+    <string name="tile_disk_sub">R %1$s · W %2$s</string>
+    <string name="tile_network">Network</string>
+    <string name="tile_temperatures">Temperatures</string>
+    <string name="tile_fan">fan %1$d rpm</string>
+    <string name="tile_sensors">%1$d sensors</string>
+    <string name="tile_load">Load average</string>
+    <string name="tile_gpu">GPU</string>
+    <string name="tile_battery">Battery</string>
+    <string name="tile_smart">S.M.A.R.T.</string>
+    <string name="tile_smart_ok">%1$d healthy</string>
+    <string name="tile_smart_failing">%1$d failing</string>
+    <string name="tile_services">systemd services</string>
+    <string name="tile_services_ok">All OK</string>
+    <string name="tile_services_failed">%1$d failed</string>
+    <string name="tile_services_total">%1$d services</string>
+    <string name="info_hostname">Hostname</string>
+    <string name="info_address">Address</string>
+    <string name="info_os">OS</string>
+    <string name="info_kernel">Kernel</string>
+    <string name="info_arch">Architecture</string>
+    <string name="info_cpu">CPU</string>
+    <string name="info_cores">Cores / threads</string>
+    <string name="info_memory">Memory</string>
+    <string name="info_uptime">Uptime</string>
+    <string name="info_agent">Agent</string>
+    <string name="info_updates">Package updates</string>
+
+    <!-- Disks & services -->
+    <string name="disks_title">Disks and services</string>
+    <string name="disks_tab_disks">Disks</string>
+    <string name="disks_tab_services">Services</string>
+    <string name="disks_tab_services_failed">Services · %1$d failed</string>
+    <string name="disks_tab_sensors">Sensors</string>
+    <string name="disks_smart">S.M.A.R.T.</string>
+    <string name="disks_filesystems">File systems</string>
+    <string name="disks_io">Disk I/O</string>
+    <string name="smart_healthy">Healthy</string>
+    <string name="smart_unknown">Unknown</string>
+    <string name="smart_hours">%1$d h powered on</string>
+    <string name="smart_cycles">%1$d cycles</string>
+    <string name="services_empty">No systemd service reported by this agent.</string>
+    <string name="services_count">systemd services · %1$d</string>
+    <string name="service_failed_line">failed</string>
+    <string name="sensors_empty">No sensor reported by this agent.</string>
+    <string name="sensors_fans">Fans</string>
+    <string name="journal_title">Journal · %1$s</string>
+
+    <!-- Containers -->
+    <string name="containers_title">Containers</string>
+    <plurals name="containers_subtitle">
+        <item quantity="one">Docker + Podman · %d system</item>
+        <item quantity="other">Docker + Podman · %d systems</item>
+    </plurals>
+    <string name="containers_empty">No container reported by your agents.</string>
+    <string name="containers_no_match">No container matches this search.</string>
+    <string name="containers_healthy">healthy</string>
+    <string name="containers_unhealthy">unhealthy</string>
+    <string name="containers_stopped">stopped</string>
+    <string name="containers_unhealthy_one">unhealthy</string>
+    <string name="containers_stopped_one">stopped</string>
+    <string name="containers_starting">starting</string>
+    <string name="containers_search">Search name, image, port…</string>
+    <string name="container_cpu">CPU %1$s</string>
+    <string name="container_ram">RAM %1$s</string>
+    <string name="container_update_available">Image update available</string>
+
+    <!-- Alerts -->
+    <string name="alerts_title">Alerts</string>
+    <string name="alerts_subtitle">%1$s · %2$s</string>
+    <plurals name="alerts_active">
+        <item quantity="one">%d active</item>
+        <item quantity="other">%d active</item>
+    </plurals>
+    <plurals name="alerts_resolved_today">
+        <item quantity="one">%d resolved today</item>
+        <item quantity="other">%d resolved today</item>
+    </plurals>
+    <string name="alerts_tab_active">Active · %1$d</string>
+    <string name="alerts_tab_history">History</string>
+    <string name="alerts_tab_rules">Rules</string>
+    <string name="alerts_none_active">No active alert. Everything is fine.</string>
+    <string name="alerts_resolved_today">Resolved today</string>
+    <string name="alerts_history_empty">No alert history yet.</string>
+    <string name="alerts_rules_empty">No alert rule. Rules are created in the Beszel web UI for now.</string>
+    <string name="alerts_rules_readonly">Creating and editing rules will come in a later version; use the web UI meanwhile.</string>
+    <plurals name="alerts_rules_count">
+        <item quantity="one">%d rule</item>
+        <item quantity="other">%d rules</item>
+    </plurals>
+    <string name="alerts_rules_hint">Status, CPU, memory, disk, temperature, load, GPU…</string>
+    <string name="alert_down_since">Offline since %1$s</string>
+    <string name="alert_threshold_since">Threshold %1$s for %2$s min · since %3$s</string>
+    <string name="alert_ongoing">ongoing</string>
+    <string name="rule_status">offline for %1$s min</string>
+    <string name="rule_threshold">&gt; %1$s for %2$s min</string>
+    <string name="alert_status">offline</string>
+    <string name="alert_cpu">CPU</string>
+    <string name="alert_memory">memory</string>
+    <string name="alert_disk">disk</string>
+    <string name="alert_temperature">temperature</string>
+    <string name="alert_bandwidth">bandwidth</string>
+    <string name="alert_gpu">GPU</string>
+    <string name="alert_load1">load 1 min</string>
+    <string name="alert_load5">load 5 min</string>
+    <string name="alert_load15">load 15 min</string>
+    <string name="alert_battery">battery</string>
+    <string name="alert_other">alert</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_hub_version">hub %1$s</string>
+    <string name="settings_logout">Sign out</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_theme">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="settings_accent">Accent colour</string>
+    <string name="accent_orange">Orange</string>
+    <string name="accent_sky">Sky blue</string>
+    <string name="accent_lime">Lime</string>
+    <string name="accent_pink">Pink</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_units">Units</string>
+    <string name="settings_units_value">°C · bytes/s</string>
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_notif_title">Background alerts</string>
+    <string name="settings_notif_desc">Checks the hub every %1$s while the app is closed. Android may delay checks to save battery.</string>
+    <string name="settings_notif_interval">Check every</string>
+    <string name="settings_notif_down">Offline systems</string>
+    <string name="settings_notif_alerts">Triggered alerts</string>
+    <string name="settings_notif_resolved">Back to normal</string>
+    <string name="settings_notif_test">Send a test</string>
+    <string name="settings_notif_check">Check now</string>
+    <string name="settings_notif_blocked">Notifications are blocked for this app.</string>
+    <string name="settings_notif_open_system">Open settings</string>
+    <string name="settings_notif_hub">Email and webhook notifications set up on the hub keep working.</string>
+    <string name="interval_minutes">%1$d min</string>
+    <string name="interval_hour">1 h</string>
+    <string name="notif_channel_alerts">Alerts</string>
+    <string name="notif_channel_alerts_desc">Offline systems and triggered alerts</string>
+    <string name="notif_channel_recovery">Back to normal</string>
+    <string name="notif_channel_recovery_desc">Systems back online and resolved alerts</string>
+    <string name="notif_down_title">%1$s is offline</string>
+    <string name="notif_down_text">The hub no longer receives data from its agent.</string>
+    <string name="notif_up_title">%1$s is back online</string>
+    <string name="notif_up_text">Its agent is sending data again.</string>
+    <string name="notif_alert_above">%1$s · %2$s above %3$s</string>
+    <string name="notif_alert_below">%1$s · %2$s below %3$s</string>
+    <string name="notif_alert_text">Average over %1$s min</string>
+    <string name="notif_resolved_title">%1$s · %2$s back to normal</string>
+    <string name="notif_resolved_text">The alert is resolved.</string>
+    <string name="notif_test_title">Notifications are working</string>
+    <string name="notif_test_text">You will be notified here when a system goes offline or an alert triggers.</string>
+    <string name="settings_about">About</string>
+    <string name="settings_app_version">App version</string>
+    <string name="settings_beszel">Beszel</string>
+</resources>
