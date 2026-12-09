@@ -68,6 +68,8 @@ import app.matthieu.beszelservermonitor.ui.components.Loading
 import app.matthieu.beszelservermonitor.ui.components.SquareIconButton
 import app.matthieu.beszelservermonitor.ui.components.UsageBar
 import app.matthieu.beszelservermonitor.ui.pctTile
+import app.matthieu.beszelservermonitor.ui.screens.alerts.AlertEditor
+import app.matthieu.beszelservermonitor.ui.screens.alerts.AlertEditorSheet
 import app.matthieu.beszelservermonitor.ui.theme.BentoType
 import app.matthieu.beszelservermonitor.ui.theme.LocalBento
 import kotlinx.coroutines.Job
@@ -96,6 +98,11 @@ class SystemViewModel(private val repo: BeszelRepository, private val id: String
     var state by mutableStateOf(SystemState())
         private set
     private var chartsJob: Job? = null
+
+    /** The rule editor for this system; a change reloads its rules (realtime may lag). */
+    val editor = AlertEditor(repo, viewModelScope) {
+        state = state.copy(alerts = repo.alerts().filter { it.system == id })
+    }
     private var lastChartLoad: Instant = Instant.EPOCH
 
     fun refresh(pull: Boolean = false) {
@@ -201,7 +208,10 @@ fun SystemScreen(systemId: String, onBack: () -> Unit, onDisks: (Int) -> Unit, o
                 subtitle = system?.let { hostLine(it, state.details) },
                 onBack = onBack,
                 trailing = {
-                    SquareIconButton(BentoIcons.More, stringResource(R.string.system_info), { showInfo = true })
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SquareIconButton(BentoIcons.Bell, stringResource(R.string.alert_editor_open), { vm.editor.open(systemId) })
+                        SquareIconButton(BentoIcons.More, stringResource(R.string.system_info), { showInfo = true })
+                    }
                 },
             )
             when {
@@ -217,6 +227,7 @@ fun SystemScreen(systemId: String, onBack: () -> Unit, onDisks: (Int) -> Unit, o
         }
     }
     if (showInfo && system != null) InfoSheet(system, state.details) { showInfo = false }
+    AlertEditorSheet(vm.editor)
 }
 
 @Composable

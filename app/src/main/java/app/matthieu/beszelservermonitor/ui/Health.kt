@@ -4,11 +4,13 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import app.matthieu.beszelservermonitor.R
 import app.matthieu.beszelservermonitor.data.model.AlertRecord
+import app.matthieu.beszelservermonitor.data.model.AlertSpec
 import app.matthieu.beszelservermonitor.data.model.SystemRecord
 import app.matthieu.beszelservermonitor.data.model.SystemStatus
 import app.matthieu.beszelservermonitor.ui.theme.BentoColors
@@ -78,23 +80,93 @@ fun pctTile(pct: Double, c: BentoColors, alerted: Boolean = false): TileColors =
 fun alertLabel(name: String): Int = when (name) {
     "Status" -> R.string.alert_status
     "CPU" -> R.string.alert_cpu
+    "CPUIOWait" -> R.string.alert_cpu_iowait
+    "CPUSteal" -> R.string.alert_cpu_steal
     "Memory" -> R.string.alert_memory
     "Disk" -> R.string.alert_disk
     "Temperature" -> R.string.alert_temperature
     "Bandwidth" -> R.string.alert_bandwidth
+    "NetworkMonitorLoss" -> R.string.alert_netmon_loss
+    "NetworkMonitorCert" -> R.string.alert_netmon_cert
     "GPU" -> R.string.alert_gpu
     "LoadAvg1" -> R.string.alert_load1
     "LoadAvg5" -> R.string.alert_load5
     "LoadAvg15" -> R.string.alert_load15
     "Battery" -> R.string.alert_battery
+    "ContainerHealth" -> R.string.alert_container_health
+    "SystemdFailed" -> R.string.alert_systemd_failed
     else -> R.string.alert_other
 }
 
-fun alertUnit(name: String): String = when (name) {
-    "CPU", "Memory", "Disk", "GPU", "Battery" -> "%"
-    "Temperature" -> "°C"
-    "Bandwidth" -> "MB/s"
-    else -> ""
+/** Title of an alert kind in the rule editor. */
+@StringRes
+fun alertTitle(name: String): Int = when (name) {
+    "Status" -> R.string.alert_title_status
+    "CPU" -> R.string.alert_title_cpu
+    "CPUIOWait" -> R.string.alert_title_cpu_iowait
+    "CPUSteal" -> R.string.alert_title_cpu_steal
+    "Memory" -> R.string.alert_title_memory
+    "Disk" -> R.string.alert_title_disk
+    "Temperature" -> R.string.alert_title_temperature
+    "Bandwidth" -> R.string.alert_title_bandwidth
+    "NetworkMonitorLoss" -> R.string.alert_title_netmon_loss
+    "NetworkMonitorCert" -> R.string.alert_title_netmon_cert
+    "GPU" -> R.string.alert_title_gpu
+    "LoadAvg1" -> R.string.alert_title_load1
+    "LoadAvg5" -> R.string.alert_title_load5
+    "LoadAvg15" -> R.string.alert_title_load15
+    "Battery" -> R.string.alert_title_battery
+    "ContainerHealth" -> R.string.alert_title_container_health
+    "SystemdFailed" -> R.string.alert_title_systemd_failed
+    else -> R.string.alert_other
+}
+
+/** What an alert kind watches, as the web UI's description. */
+@StringRes
+fun alertDescription(name: String): Int? = when (name) {
+    "Status" -> R.string.alert_desc_status
+    "CPU" -> R.string.alert_desc_cpu
+    "CPUIOWait" -> R.string.alert_desc_cpu_iowait
+    "CPUSteal" -> R.string.alert_desc_cpu_steal
+    "Memory" -> R.string.alert_desc_memory
+    "Disk" -> R.string.alert_desc_disk
+    "Temperature" -> R.string.alert_desc_temperature
+    "Bandwidth" -> R.string.alert_desc_bandwidth
+    "NetworkMonitorLoss" -> R.string.alert_desc_netmon_loss
+    "NetworkMonitorCert" -> R.string.alert_desc_netmon_cert
+    "GPU" -> R.string.alert_desc_gpu
+    "LoadAvg1" -> R.string.alert_desc_load1
+    "LoadAvg5" -> R.string.alert_desc_load5
+    "LoadAvg15" -> R.string.alert_desc_load15
+    "Battery" -> R.string.alert_desc_battery
+    "ContainerHealth" -> R.string.alert_desc_container_health
+    "SystemdFailed" -> R.string.alert_desc_systemd_failed
+    else -> null
+}
+
+fun alertUnit(name: String): String = Format.unit(AlertSpec.of(name)?.unit.orEmpty())
+
+/** A threshold with its unit, such as "80 %" or "2.5". */
+fun alertThreshold(name: String, value: Double): String {
+    val spec = AlertSpec.of(name)
+    val unit = alertUnit(name)
+    return Format.decimal(value, spec?.decimals ?: 0) + if (unit.isEmpty()) "" else " $unit"
+}
+
+/** One-line summary of a rule: "> 80 % for 10 min", "offline for 5 min"… */
+@Composable
+fun alertRuleText(name: String, value: Double, minutes: Double): String {
+    val spec = AlertSpec.of(name)
+    val min = Format.decimal(minutes, 0)
+    return when {
+        name == "Status" -> stringResource(R.string.rule_status, min)
+        name == "ContainerHealth" -> stringResource(R.string.rule_unhealthy, min)
+        spec != null && !spec.hasThreshold -> stringResource(R.string.rule_any)
+        spec != null && !spec.hasDuration ->
+            stringResource(if (spec.below) R.string.rule_below_now else R.string.rule_above_now, alertThreshold(name, value))
+        spec?.below == true -> stringResource(R.string.rule_threshold_below, alertThreshold(name, value), min)
+        else -> stringResource(R.string.rule_threshold, alertThreshold(name, value), min)
+    }
 }
 
 /** The live value an alert watches, read from the system summary. */

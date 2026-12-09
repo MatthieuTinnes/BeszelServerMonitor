@@ -15,6 +15,7 @@ import androidx.core.content.ContextCompat
 import app.matthieu.beszelservermonitor.MainActivity
 import app.matthieu.beszelservermonitor.R
 import app.matthieu.beszelservermonitor.data.local.NotificationSettings
+import app.matthieu.beszelservermonitor.data.model.AlertSpec
 import app.matthieu.beszelservermonitor.ui.alertLabel
 import app.matthieu.beszelservermonitor.ui.alertUnit
 import java.util.Locale
@@ -72,10 +73,18 @@ class Notifier(private val context: Context) {
                 context.getString(R.string.notif_up_title, event.systemName) to context.getString(R.string.notif_up_text)
             is MonitorEvent.AlertTriggered -> {
                 val a = event.alert
-                val threshold = formatValue(a.value) + alertUnit(a.name).let { if (it.isEmpty()) "" else " $it" }
-                val res = if (a.name == "Battery") R.string.notif_alert_below else R.string.notif_alert_above
-                context.getString(res, event.systemName, label(a.name), threshold) to
-                    context.getString(R.string.notif_alert_text, formatValue(a.min))
+                val spec = AlertSpec.of(a.name)
+                when {
+                    spec != null && !spec.hasThreshold ->
+                        context.getString(R.string.notif_alert_state, event.systemName, label(a.name)) to
+                            context.getString(R.string.notif_alert_state_text)
+                    else -> {
+                        val threshold = formatValue(a.value) + alertUnit(a.name).let { if (it.isEmpty()) "" else " $it" }
+                        val res = if (spec?.below == true) R.string.notif_alert_below else R.string.notif_alert_above
+                        context.getString(res, event.systemName, label(a.name), threshold) to
+                            (if (spec?.hasDuration == false) "" else context.getString(R.string.notif_alert_text, formatValue(a.min)))
+                    }
+                }
             }
             is MonitorEvent.AlertResolved ->
                 context.getString(R.string.notif_resolved_title, event.systemName, label(event.alert.name)) to
