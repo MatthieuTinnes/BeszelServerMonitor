@@ -9,6 +9,7 @@ import app.matthieu.beszelservermonitor.data.model.ContainerInfoResponse
 import app.matthieu.beszelservermonitor.data.model.ContainerRecord
 import app.matthieu.beszelservermonitor.data.model.ContainerStatsRecord
 import app.matthieu.beszelservermonitor.data.model.HubInfo
+import app.matthieu.beszelservermonitor.data.model.HubVersion
 import app.matthieu.beszelservermonitor.data.model.LogsResponse
 import app.matthieu.beszelservermonitor.data.model.RealtimeEvent
 import app.matthieu.beszelservermonitor.data.model.SmartDeviceRecord
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.time.Instant
@@ -86,6 +88,7 @@ class BeszelRepository(
     }
 
     suspend fun login(hubUrl: String, email: String, password: String) {
+        cachedVersion = null
         pb.setBaseUrl(hubUrl)
         pb.token = null
         val auth = pb.post(
@@ -100,6 +103,7 @@ class BeszelRepository(
     }
 
     suspend fun logout() {
+        cachedVersion = null
         realtime.reset()
         pb.token = null
         store.clearToken()
@@ -167,6 +171,50 @@ class BeszelRepository(
 
     suspend fun alerts(): List<AlertRecord> = pb.fullList("alerts", AlertRecord.serializer(), sort = "name")
 
+    /**
+     * Creates or updates the [name] rule of every system in [systems], as the web UI does
+     * (POST /api/beszel/user-alerts, hub 0.18.7 and later). [minutes] is ignored by kinds
+     * without a duration.
+     */
+    suspend fun upsertAlert(systems: Collection<String>, name: String, value: Double, minutes: Int, overwrite: Boolean = true) {
+        if (systems.isEmpty()) return
+        pb.send(
+            "POST",
+            USER_ALERTS,
+            JsonObject(
+                mapOf(
+                    "systems" to JsonArray(systems.map { JsonPrimitive(it) }),
+                    "name" to JsonPrimitive(name),
+                    "value" to JsonPrimitive(value),
+                    "min" to JsonPrimitive(minutes),
+                    "overwrite" to JsonPrimitive(overwrite),
+                ),
+            ),
+        )
+    }
+
+    /** Deletes the [name] rule of every system in [systems] (DELETE /api/beszel/user-alerts). */
+    suspend fun deleteAlert(systems: Collection<String>, name: String) {
+        if (systems.isEmpty()) return
+        pb.send(
+            "DELETE",
+            USER_ALERTS,
+            JsonObject(mapOf("systems" to JsonArray(systems.map { JsonPrimitive(it) }), "name" to JsonPrimitive(name))),
+        )
+    }
+
+    /** The hub's version, read once per session; null when the hub does not say. */
+    suspend fun hubVersion(): HubVersion? {
+        cachedVersion?.let { return it.takeIf { v -> v != HubVersion.ZERO } }
+        // A network error is not cached: the next editor opening asks again.
+        val info = runCatching { hubInfo() }.getOrNull() ?: return null
+        val version = HubVersion.parse(info.version)
+        cachedVersion = version ?: HubVersion.ZERO
+        return version
+    }
+
+    @Volatile private var cachedVersion: HubVersion? = null
+
     suspend fun alertHistory(limit: Int = 100): List<AlertHistoryRecord> =
         pb.list("alerts_history", AlertHistoryRecord.serializer(), perPage = limit, sort = "-created").items
 
@@ -190,6 +238,8 @@ class BeszelRepository(
         PB_DATE.format(Instant.now().minusSeconds(range.seconds))
 
     companion object {
+        private const val USER_ALERTS = "api/beszel/user-alerts"
+
         /** PocketBase filter date format (UTC), as getPbTimestamp() in the web UI. */
         val PB_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneOffset.UTC)
     }

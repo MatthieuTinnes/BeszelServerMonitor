@@ -96,4 +96,31 @@ class PocketBaseClientTest {
         }
         signal.await()
     }
+
+    @Test
+    fun sendDeleteCarriesJsonBodyAndToken() = runTest {
+        server.enqueue(MockResponse().setBody("""{"success":true,"count":2}"""))
+        pb.token = "tok"
+        pb.send(
+            "DELETE",
+            "api/beszel/user-alerts",
+            JsonObject(mapOf("name" to JsonPrimitive("CPU"), "systems" to kotlinx.serialization.json.JsonArray(listOf(JsonPrimitive("s1"))))),
+        )
+        val request = server.takeRequest()
+        assertEquals("DELETE", request.method)
+        assertEquals("/beszel/api/beszel/user-alerts", request.path)
+        assertEquals("tok", request.getHeader("Authorization"))
+        assertEquals("""{"name":"CPU","systems":["s1"]}""", request.body.readUtf8())
+    }
+
+    @Test
+    fun sendRaisesHubErrors() = runTest {
+        server.enqueue(MockResponse().setResponseCode(404).setBody("""{"message":"The requested resource wasn't found."}"""))
+        try {
+            pb.send("POST", "api/beszel/user-alerts", JsonObject(emptyMap()))
+            fail("expected HubException")
+        } catch (e: HubException) {
+            assertEquals(404, e.status)
+        }
+    }
 }

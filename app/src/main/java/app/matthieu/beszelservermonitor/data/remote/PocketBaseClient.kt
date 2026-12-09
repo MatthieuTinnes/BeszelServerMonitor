@@ -76,9 +76,14 @@ class PocketBaseClient(
     }
 
     suspend fun postNoContent(path: String, body: JsonElement) {
+        send("POST", path, body)
+    }
+
+    /** Sends [body] as JSON with [method] (POST, PATCH, DELETE…) and ignores the answer's body. */
+    suspend fun send(method: String, path: String, body: JsonElement) {
         val request = Request.Builder()
             .url(url(path))
-            .post(json.encodeToString(JsonElement.serializer(), body).toRequestBody(JSON_TYPE))
+            .method(method, json.encodeToString(JsonElement.serializer(), body).toRequestBody(JSON_TYPE))
             .authorized()
             .build()
         val response = http.newCall(request).await()

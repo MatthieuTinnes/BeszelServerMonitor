@@ -17,6 +17,9 @@ object Format {
 
     fun pct(value: Double): String = "${value.roundToInt()} %".let { if (isEnglish()) it.replace(" %", "%") else it }
 
+    /** A unit symbol in the device language; "d" (days) becomes "j" in French. */
+    fun unit(symbol: String): String = if (symbol == "d" && isFrench()) "j" else symbol
+
     fun temp(celsius: Double): String = "${celsius.roundToInt()} °C"
 
     fun decimal(value: Double, digits: Int = 1): String = String.format(locale, "%.${digits}f", value)
