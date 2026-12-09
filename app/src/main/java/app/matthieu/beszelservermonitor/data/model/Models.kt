@@ -128,6 +128,8 @@ data class StatsRecord(
 @Serializable
 data class SystemStats(
     val cpu: Double = 0.0,
+    /** Highest 1-minute CPU inside a longer aggregate ("max 1 min" in the web UI). */
+    @SerialName("cpum") val cpuMax: Double? = null,
     @SerialName("m") val memGb: Double = 0.0,
     @SerialName("mu") val memUsedGb: Double = 0.0,
     @SerialName("mp") val memPct: Double = 0.0,
@@ -141,6 +143,12 @@ data class SystemStats(
     @SerialName("dw") val diskWriteMb: Double = 0.0,
     @SerialName("ns") val netSentMb: Double = 0.0,
     @SerialName("nr") val netRecvMb: Double = 0.0,
+    @SerialName("drm") val diskReadMaxMb: Double? = null,
+    @SerialName("dwm") val diskWriteMaxMb: Double? = null,
+    @SerialName("nsm") val netSentMaxMb: Double? = null,
+    @SerialName("nrm") val netRecvMaxMb: Double? = null,
+    /** Max of [bandwidth]: [sent, received] bytes per second */
+    @SerialName("bm") val bandwidthMax: List<Long> = emptyList(),
     /** [sent, received] bytes per second */
     @SerialName("b") val bandwidth: List<Long> = emptyList(),
     @SerialName("t") val temperatures: Map<String, Double> = emptyMap(),
@@ -150,6 +158,8 @@ data class SystemStats(
     @SerialName("bat") val battery: List<Int> = emptyList(),
     /** [read, write] bytes per second */
     @SerialName("dio") val diskIo: List<Long> = emptyList(),
+    /** Max of [diskIo]: [read, write] bytes per second */
+    @SerialName("diom") val diskIoMax: List<Long> = emptyList(),
     @SerialName("f") val fans: Map<String, Int> = emptyMap(),
     /** [total, used, buff/cache, zfs arc] bytes */
     @SerialName("mem") val memBytes: List<Long> = emptyList(),
@@ -166,6 +176,14 @@ data class SystemStats(
     val diskWriteBps: Long get() = diskIo.getOrNull(1) ?: mb(diskWriteMb)
     val maxTemperature: Double? get() = temperatures.values.maxOrNull()
 
+    // Peaks of a longer aggregate; equal to the averages when the hub sent none.
+    val cpuPeak: Double get() = cpuMax ?: cpu
+    val netSentPeakBps: Long get() = bandwidthMax.getOrNull(0) ?: netSentMaxMb?.let(this::mb) ?: netSentBps
+    val netRecvPeakBps: Long get() = bandwidthMax.getOrNull(1) ?: netRecvMaxMb?.let(this::mb) ?: netRecvBps
+    val diskReadPeakBps: Long get() = diskIoMax.getOrNull(0) ?: diskReadMaxMb?.let(this::mb) ?: diskReadBps
+    val diskWritePeakBps: Long get() = diskIoMax.getOrNull(1) ?: diskWriteMaxMb?.let(this::mb) ?: diskWriteBps
+    val batteryPct: Int? get() = battery.getOrNull(0)
+
     private fun gb(v: Double) = (v * 1024 * 1024 * 1024).toLong()
     private fun mb(v: Double) = (v * 1024 * 1024).toLong()
 }
@@ -174,10 +192,23 @@ data class SystemStats(
 data class FsStats(
     @SerialName("d") val totalGb: Double = 0.0,
     @SerialName("du") val usedGb: Double = 0.0,
-    @SerialName("rb") val readBps: Long = 0,
-    @SerialName("wb") val writeBps: Long = 0,
+    /** Deprecated MB/s, used when the byte fields are absent. */
+    @SerialName("r") val readMb: Double = 0.0,
+    @SerialName("w") val writeMb: Double = 0.0,
+    @SerialName("rm") val readMaxMb: Double? = null,
+    @SerialName("wm") val writeMaxMb: Double? = null,
+    @SerialName("rb") val readBytes: Long? = null,
+    @SerialName("wb") val writeBytes: Long? = null,
+    @SerialName("rbm") val readMaxBytes: Long? = null,
+    @SerialName("wbm") val writeMaxBytes: Long? = null,
 ) {
     val pct: Double get() = if (totalGb > 0) usedGb / totalGb * 100 else 0.0
+    val readBps: Long get() = readBytes ?: mb(readMb)
+    val writeBps: Long get() = writeBytes ?: mb(writeMb)
+    val readPeakBps: Long get() = readMaxBytes ?: readMaxMb?.let(this::mb) ?: readBps
+    val writePeakBps: Long get() = writeMaxBytes ?: writeMaxMb?.let(this::mb) ?: writeBps
+
+    private fun mb(v: Double) = (v * 1024 * 1024).toLong()
 }
 
 @Serializable
@@ -202,7 +233,15 @@ data class ContainerStat(
     @SerialName("c") val cpu: Double = 0.0,
     /** MB */
     @SerialName("m") val mem: Double = 0.0,
-)
+    /** Deprecated MB/s, used when [bandwidth] is absent. */
+    @SerialName("ns") val netSentMb: Double = 0.0,
+    @SerialName("nr") val netRecvMb: Double = 0.0,
+    /** [sent, received] bytes per second */
+    @SerialName("b") val bandwidth: List<Long> = emptyList(),
+) {
+    val netBps: Long
+        get() = if (bandwidth.size >= 2) bandwidth[0] + bandwidth[1] else ((netSentMb + netRecvMb) * 1024 * 1024).toLong()
+}
 
 enum class ContainerHealth { NONE, STARTING, HEALTHY, UNHEALTHY;
 

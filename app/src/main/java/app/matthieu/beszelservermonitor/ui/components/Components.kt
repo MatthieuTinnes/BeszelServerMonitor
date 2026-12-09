@@ -30,7 +30,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -164,10 +170,37 @@ fun LineChart(
     max: Float? = null,
     gridColor: Color = Color(0xFF2B313B),
     description: String = "",
+    /** Draw the first series thicker, as the main value of the chart. */
+    emphasizeFirst: Boolean = true,
+    /** Point marked by a vertical line and a dot on each series. */
+    highlight: Int? = null,
+    /** Background behind the chart, used to ring the highlight dots. */
+    ringColor: Color = Color(0xFF1A1E25),
+    /**
+     * Called while a finger presses or slides on the chart, with its position as a fraction
+     * of the width (0 = left edge). The chart then keeps the gesture to itself.
+     */
+    onScrub: ((Float) -> Unit)? = null,
 ) {
-    Canvas(modifier.semantics { contentDescription = description }) {
+    val scrub by rememberUpdatedState(onScrub)
+    val touch = if (onScrub == null) Modifier else Modifier.pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            down.consume()
+            scrub?.invoke(down.position.x / size.width)
+            while (true) {
+                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                if (!change.pressed) break
+                if (change.positionChanged()) scrub?.invoke(change.position.x / size.width)
+                change.consume()
+            }
+        }
+    }
+    Canvas(modifier.then(touch).semantics { contentDescription = description }) {
         val top = series.flatten().filterNotNull().maxOrNull() ?: 0f
         val yMax = (max ?: (top * 1.15f)).coerceAtLeast(1e-6f)
+        fun x(i: Int, count: Int) = if (count < 2) size.width / 2 else size.width * i / (count - 1)
+        fun y(v: Float) = size.height - (v / yMax).coerceIn(0f, 1f) * (size.height - 2.dp.toPx()) - 1.dp.toPx()
         for (i in 1..3) {
             val y = size.height * i / 4f
             drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
@@ -180,9 +213,7 @@ fun LineChart(
                 if (v == null) {
                     drawing = false
                 } else {
-                    val x = size.width * i / (points.size - 1)
-                    val y = size.height - (v / yMax).coerceIn(0f, 1f) * (size.height - 2.dp.toPx()) - 1.dp.toPx()
-                    if (drawing) path.lineTo(x, y) else path.moveTo(x, y)
+                    if (drawing) path.lineTo(x(i, points.size), y(v)) else path.moveTo(x(i, points.size), y(v))
                     drawing = true
                 }
             }
@@ -190,11 +221,23 @@ fun LineChart(
                 path,
                 colors.getOrElse(index) { colors.last() },
                 style = Stroke(
-                    width = (if (index == 0) 2.2f else 1.6f).dp.toPx(),
+                    width = (if (index == 0 && emphasizeFirst) 2.2f else if (emphasizeFirst) 1.6f else 2f).dp.toPx(),
                     join = StrokeJoin.Round,
                     cap = StrokeCap.Round,
                 ),
             )
+        }
+        if (highlight != null) {
+            val count = series.maxOfOrNull { it.size } ?: 0
+            if (highlight in 0 until count) {
+                val hx = x(highlight, count)
+                drawLine(Color.White.copy(alpha = 0.55f), Offset(hx, 0f), Offset(hx, size.height), strokeWidth = 1.dp.toPx())
+                series.forEachIndexed { index, points ->
+                    val v = points.getOrNull(highlight) ?: return@forEachIndexed
+                    drawCircle(ringColor, radius = 6.dp.toPx(), center = Offset(hx, y(v)))
+                    drawCircle(colors.getOrElse(index) { colors.last() }, radius = 4.dp.toPx(), center = Offset(hx, y(v)))
+                }
+            }
         }
     }
 }
