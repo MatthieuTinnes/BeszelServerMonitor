@@ -1,6 +1,14 @@
 package app.matthieu.beszelservermonitor.ui.screens.disks
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import app.matthieu.beszelservermonitor.ui.components.BentoIcons
+import app.matthieu.beszelservermonitor.ui.components.Chip
+import app.matthieu.beszelservermonitor.ui.components.SearchField
+import app.matthieu.beszelservermonitor.ui.components.SortChip
+import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -77,6 +85,8 @@ class DisksViewModel(private val repo: BeszelRepository, private val id: String)
         private set
     var sheet by mutableStateOf<LogSheet?>(null)
         private set
+    var smartSheet by mutableStateOf<SmartSheetState?>(null)
+        private set
 
     fun refresh(pull: Boolean = false) {
         viewModelScope.launch { load(pull) }
@@ -122,6 +132,51 @@ class DisksViewModel(private val repo: BeszelRepository, private val id: String)
     fun closeSheet() {
         sheet = null
     }
+
+    /** Opens the attribute table of [device], fetched on demand. */
+    fun openSmart(device: SmartDeviceRecord) {
+        smartSheet = SmartSheetState(device)
+        viewModelScope.launch {
+            val result = try {
+                SmartSheetState(device, loading = false, attributes = repo.smartAttributes(device.id))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                SmartSheetState(device, loading = false, error = e.message ?: e.javaClass.simpleName)
+            }
+            // The sheet may have been closed, or another disk opened, in the meantime.
+            if (smartSheet?.device?.id == device.id) smartSheet = result
+        }
+    }
+
+    fun closeSmart() {
+        smartSheet = null
+    }
+}
+
+/** Status filter of the systemd services. */
+enum class ServiceFilter { ALL, ACTIVE, FAILED, INACTIVE }
+
+enum class ServiceSort { NAME, CPU, MEMORY }
+
+fun ServiceFilter.matches(state: ServiceState): Boolean = when (this) {
+    ServiceFilter.ALL -> true
+    ServiceFilter.ACTIVE -> state == ServiceState.ACTIVE || state == ServiceState.RELOADING || state == ServiceState.ACTIVATING
+    ServiceFilter.FAILED -> state == ServiceState.FAILED
+    ServiceFilter.INACTIVE -> state == ServiceState.INACTIVE || state == ServiceState.DEACTIVATING
+}
+
+/** Services matching [text] and [filter], failed ones first, then in [sort] order. */
+fun List<SystemdServiceRecord>.query(text: String, filter: ServiceFilter, sort: ServiceSort): List<SystemdServiceRecord> {
+    val needle = text.trim()
+    val order = compareBy<SystemdServiceRecord> { it.state != ServiceState.FAILED }.let { failedFirst ->
+        when (sort) {
+            ServiceSort.NAME -> failedFirst.thenBy { it.name.lowercase() }
+            ServiceSort.CPU -> failedFirst.thenByDescending { it.cpu }.thenBy { it.name.lowercase() }
+            ServiceSort.MEMORY -> failedFirst.thenByDescending { it.memory }.thenBy { it.name.lowercase() }
+        }
+    }
+    return filter { filter.matches(it.state) && (needle.isEmpty() || it.name.contains(needle, ignoreCase = true)) }.sortedWith(order)
 }
 
 @Composable
@@ -129,6 +184,9 @@ fun DisksScreen(systemId: String, initialTab: Int, onBack: () -> Unit) {
     val vm = appViewModel { DisksViewModel(it.repository, systemId) }
     val state = vm.state
     var tab by rememberSaveable { mutableIntStateOf(initialTab) }
+    var serviceText by rememberSaveable { mutableStateOf("") }
+    var serviceFilter by rememberSaveable { mutableStateOf(ServiceFilter.ALL) }
+    var serviceSort by rememberSaveable { mutableStateOf(ServiceSort.NAME) }
     WhileVisible(vm) { vm.load() }
 
     val failed = state.services.count { it.state == ServiceState.FAILED }
@@ -150,8 +208,16 @@ fun DisksScreen(systemId: String, initialTab: Int, onBack: () -> Unit) {
                 state.error != null -> ErrorCard(state.error, { vm.refresh() }, Modifier.padding(horizontal = 16.dp))
                 else -> Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     when (tab) {
-                        0 -> DisksTab(state)
-                        1 -> ServicesTab(state, journal = state.system?.info?.systemdLogs == true, onJournal = vm::openJournal)
+                        0 -> DisksTab(state, onSmart = vm::openSmart)
+                        1 -> ServicesTab(
+                            state,
+                            ServiceControls(serviceText, serviceFilter, serviceSort),
+                            onText = { serviceText = it },
+                            onFilter = { serviceFilter = it },
+                            onSort = { serviceSort = it },
+                            journal = state.system?.info?.systemdLogs == true,
+                            onJournal = vm::openJournal,
+                        )
                         else -> SensorsTab(state)
                     }
                 }
@@ -161,20 +227,30 @@ fun DisksScreen(systemId: String, initialTab: Int, onBack: () -> Unit) {
     vm.sheet?.let { s ->
         TextSheet(stringResource(R.string.journal_title, s.title), s.text, s.loading, s.error, vm::closeSheet)
     }
+    vm.smartSheet?.let { s -> SmartSheet(s, onRetry = { vm.openSmart(s.device) }, onDismiss = vm::closeSmart) }
 }
 
+data class ServiceControls(val text: String, val filter: ServiceFilter, val sort: ServiceSort)
+
 @Composable
-private fun SectionTitle(text: String) {
+internal fun SectionTitle(text: String) {
     Text(text, style = BentoType.title(14.sp), color = LocalBento.current.ink, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
 }
 
 @Composable
-private fun DisksTab(state: DisksState) {
+private fun DisksTab(state: DisksState, onSmart: (SmartDeviceRecord) -> Unit) {
     val bento = LocalBento.current
     if (state.smart.isNotEmpty()) {
         SectionTitle(stringResource(R.string.disks_smart))
         state.smart.forEach { d ->
-            BentoCard(Modifier.fillMaxWidth(), background = if (d.healthy) bento.calm else bento.hot, radius = 22.dp, padding = PaddingValues(14.dp)) {
+            val open = stringResource(R.string.smart_open, d.name.removePrefix("/dev/"))
+            BentoCard(
+                Modifier.fillMaxWidth(),
+                background = if (d.healthy) bento.calm else bento.hot,
+                radius = 22.dp,
+                padding = PaddingValues(14.dp),
+                onClick = { onSmart(d) },
+            ) {
                 val fg = if (d.healthy) bento.calmFg else bento.hotFg
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(d.name.removePrefix("/dev/"), style = BentoType.title(), color = bento.ink, modifier = Modifier.weight(1f))
@@ -187,6 +263,8 @@ private fun DisksTab(state: DisksState) {
                         Spacer(Modifier.width(10.dp))
                         Text(Format.temp(d.temp), style = BentoType.smallStrong, color = bento.ink)
                     }
+                    Spacer(Modifier.width(6.dp))
+                    Icon(BentoIcons.Chevron, contentDescription = open, tint = fg, modifier = Modifier.size(16.dp))
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
@@ -247,14 +325,52 @@ private fun DisksTab(state: DisksState) {
 }
 
 @Composable
-private fun ServicesTab(state: DisksState, journal: Boolean, onJournal: (SystemdServiceRecord) -> Unit) {
+private fun ServicesTab(
+    state: DisksState,
+    controls: ServiceControls,
+    onText: (String) -> Unit,
+    onFilter: (ServiceFilter) -> Unit,
+    onSort: (ServiceSort) -> Unit,
+    journal: Boolean,
+    onJournal: (SystemdServiceRecord) -> Unit,
+) {
     val bento = LocalBento.current
     if (state.services.isEmpty()) {
         EmptyCard(stringResource(R.string.services_empty))
         return
     }
-    val sorted = state.services.sortedWith(compareBy<SystemdServiceRecord> { it.state != ServiceState.FAILED }.thenBy { it.name })
-    val failed = sorted.filter { it.state == ServiceState.FAILED }
+    SearchField(controls.text, onText, stringResource(R.string.services_search))
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ServiceFilter.entries.forEach { f ->
+            val count = state.services.count { f.matches(it.state) }
+            // Empty filters are hidden, unless the chip is the one selected.
+            if (count == 0 && f != ServiceFilter.ALL && f != controls.filter) return@forEach
+            val label = when (f) {
+                ServiceFilter.ALL -> R.string.filter_all
+                ServiceFilter.ACTIVE -> R.string.services_filter_active
+                ServiceFilter.FAILED -> R.string.services_filter_failed
+                ServiceFilter.INACTIVE -> R.string.services_filter_inactive
+            }
+            Chip(stringResource(label, count), f == controls.filter, { onFilter(f) })
+        }
+        val sortLabels = ServiceSort.entries.map {
+            it to stringResource(
+                when (it) {
+                    ServiceSort.NAME -> R.string.sort_name
+                    ServiceSort.CPU -> R.string.metric_cpu
+                    ServiceSort.MEMORY -> R.string.metric_memory
+                },
+            )
+        }
+        SortChip(sortLabels, controls.sort, sortLabels.first { it.first == controls.sort }.second, onSort)
+    }
+
+    val shown = state.services.query(controls.text, controls.filter, controls.sort)
+    if (shown.isEmpty()) {
+        EmptyCard(stringResource(R.string.services_no_match))
+        return
+    }
+    val failed = shown.filter { it.state == ServiceState.FAILED }
     failed.forEach { s ->
         BentoCard(Modifier.fillMaxWidth(), background = bento.hot, radius = 22.dp, padding = PaddingValues(14.dp)) {
             Text(s.name, style = BentoType.title(), color = bento.ink)
@@ -270,9 +386,11 @@ private fun ServicesTab(state: DisksState, journal: Boolean, onJournal: (Systemd
             }
         }
     }
-    SectionTitle(stringResource(R.string.services_count, state.services.size))
+    val others = shown.filter { it.state != ServiceState.FAILED }
+    if (others.isEmpty()) return
+    SectionTitle(stringResource(R.string.services_count, others.size))
     BentoCard(Modifier.fillMaxWidth(), radius = 22.dp, padding = PaddingValues(vertical = 6.dp)) {
-        sorted.filter { it.state != ServiceState.FAILED }.forEachIndexed { i, s ->
+        others.forEachIndexed { i, s ->
             if (i > 0) HorizontalDivider(color = bento.track, modifier = Modifier.padding(horizontal = 16.dp))
             Row(
                 Modifier
@@ -326,7 +444,7 @@ private fun SensorsTab(state: DisksState) {
 }
 
 @Composable
-private fun KeyValueCard(rows: List<Pair<String, String>>) {
+internal fun KeyValueCard(rows: List<Pair<String, String>>) {
     val bento = LocalBento.current
     BentoCard(Modifier.fillMaxWidth(), radius = 22.dp, padding = PaddingValues(vertical = 6.dp)) {
         rows.forEachIndexed { i, (k, v) ->

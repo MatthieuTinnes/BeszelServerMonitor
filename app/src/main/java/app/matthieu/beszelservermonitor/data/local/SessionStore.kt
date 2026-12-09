@@ -42,6 +42,36 @@ data class AppSettings(
     val notifications: NotificationSettings = NotificationSettings(),
 )
 
+/** How the fleet is shown: Bento tiles or a table with chosen columns. */
+enum class FleetView { TILES, LIST }
+
+/** Sort keys of the fleet. [URGENCY] is design C's order (offline first, then the busiest). */
+enum class FleetSortKey { URGENCY, NAME, CPU, MEMORY, DISK, GPU, NETWORK, LOAD, TEMPERATURE, UPTIME, AGENT }
+
+/** Columns of the fleet table, as in the web UI's table view. */
+enum class FleetColumn(val sort: FleetSortKey) {
+    CPU(FleetSortKey.CPU),
+    MEMORY(FleetSortKey.MEMORY),
+    DISK(FleetSortKey.DISK),
+    GPU(FleetSortKey.GPU),
+    NETWORK(FleetSortKey.NETWORK),
+    LOAD(FleetSortKey.LOAD),
+    TEMPERATURE(FleetSortKey.TEMPERATURE),
+    UPTIME(FleetSortKey.UPTIME),
+    AGENT(FleetSortKey.AGENT),
+}
+
+data class FleetPrefs(
+    val view: FleetView = FleetView.TILES,
+    val sort: FleetSortKey = FleetSortKey.URGENCY,
+    val descending: Boolean = false,
+    val columns: List<FleetColumn> = DEFAULT_COLUMNS,
+) {
+    companion object {
+        val DEFAULT_COLUMNS = listOf(FleetColumn.CPU, FleetColumn.MEMORY, FleetColumn.DISK)
+    }
+}
+
 /** Background checks of the hub. Off until the user turns them on (and grants the permission). */
 data class NotificationSettings(
     val enabled: Boolean = false,
@@ -74,6 +104,26 @@ class SessionStore(private val context: Context) {
                 resolved = prefs[NOTIF_RESOLVED] ?: true,
             ),
         )
+    }
+
+    val fleetPrefs: Flow<FleetPrefs> = context.dataStore.data.map { prefs ->
+        FleetPrefs(
+            view = prefs[FLEET_VIEW]?.let { runCatching { FleetView.valueOf(it) }.getOrNull() } ?: FleetView.TILES,
+            sort = prefs[FLEET_SORT]?.let { runCatching { FleetSortKey.valueOf(it) }.getOrNull() } ?: FleetSortKey.URGENCY,
+            descending = prefs[FLEET_DESC] ?: false,
+            // Stored in the user's order; unknown names (from a newer version) are dropped.
+            columns = prefs[FLEET_COLUMNS]?.split(',')?.mapNotNull { name -> FleetColumn.entries.firstOrNull { it.name == name } }
+                ?: FleetPrefs.DEFAULT_COLUMNS,
+        )
+    }
+
+    suspend fun setFleetPrefs(value: FleetPrefs) {
+        context.dataStore.edit {
+            it[FLEET_VIEW] = value.view.name
+            it[FLEET_SORT] = value.sort.name
+            it[FLEET_DESC] = value.descending
+            it[FLEET_COLUMNS] = value.columns.joinToString(",") { c -> c.name }
+        }
     }
 
     /** Last hub URL and e-mail, to prefill the login form after a logout. */
@@ -189,6 +239,10 @@ class SessionStore(private val context: Context) {
         val NOTIF_DOWN = booleanPreferencesKey("notif_down")
         val NOTIF_ALERTS = booleanPreferencesKey("notif_alerts")
         val NOTIF_RESOLVED = booleanPreferencesKey("notif_resolved")
+        val FLEET_VIEW = stringPreferencesKey("fleet_view")
+        val FLEET_SORT = stringPreferencesKey("fleet_sort")
+        val FLEET_DESC = booleanPreferencesKey("fleet_desc")
+        val FLEET_COLUMNS = stringPreferencesKey("fleet_columns")
         val SNAP_HUB = stringPreferencesKey("snap_hub")
         val SNAP_DOWN = stringSetPreferencesKey("snap_down")
         val SNAP_TRIGGERED = stringSetPreferencesKey("snap_triggered")

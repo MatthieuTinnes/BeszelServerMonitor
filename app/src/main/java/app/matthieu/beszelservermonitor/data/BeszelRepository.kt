@@ -12,6 +12,8 @@ import app.matthieu.beszelservermonitor.data.model.HubInfo
 import app.matthieu.beszelservermonitor.data.model.HubVersion
 import app.matthieu.beszelservermonitor.data.model.LogsResponse
 import app.matthieu.beszelservermonitor.data.model.RealtimeEvent
+import app.matthieu.beszelservermonitor.data.model.SmartAttribute
+import app.matthieu.beszelservermonitor.data.model.SmartAttributes
 import app.matthieu.beszelservermonitor.data.model.SmartDeviceRecord
 import app.matthieu.beszelservermonitor.data.model.StatsRecord
 import app.matthieu.beszelservermonitor.data.model.SystemDetails
@@ -168,6 +170,13 @@ class BeszelRepository(
         sort = "name",
         fields = "id,system,name,model,state,capacity,temp,firmware,serial,type,hours,cycles",
     )
+
+    /** The attribute table of one disk, left out of [smartDevices] to keep that list light. */
+    suspend fun smartAttributes(deviceId: String): List<SmartAttribute> = pb.get(
+        "api/collections/smart_devices/records/$deviceId",
+        SmartAttributes.serializer(),
+        query = mapOf("fields" to "attributes"),
+    ).attributes
 
     suspend fun alerts(): List<AlertRecord> = pb.fullList("alerts", AlertRecord.serializer(), sort = "name")
 
