@@ -1,126 +1,324 @@
 package app.matthieu.beszelservermonitor.ui.screens.system
 
+import androidx.annotation.StringRes
+import app.matthieu.beszelservermonitor.R
 import app.matthieu.beszelservermonitor.data.ChartRange
+import app.matthieu.beszelservermonitor.data.model.ContainerStat
 import app.matthieu.beszelservermonitor.data.model.ContainerStatsRecord
+import app.matthieu.beszelservermonitor.data.model.GpuStats
 import app.matthieu.beszelservermonitor.data.model.StatsRecord
 import app.matthieu.beszelservermonitor.data.model.SystemStats
 import app.matthieu.beszelservermonitor.ui.Format
 import java.time.Instant
+import kotlin.math.abs
 
 /** Kind of chart in the detail carousel, in display order. */
-enum class ChartKind { CPU, MEMORY, DISK, DISK_IO, NETWORK, LOAD, TEMPERATURE, GPU }
+enum class ChartKind {
+    CPU, MEMORY, SWAP, DISK, DISK_IO, NETWORK,
+    DOCKER_CPU, DOCKER_MEMORY, DOCKER_NETWORK,
+    LOAD, TEMPERATURE, GPU, GPU_POWER, GPU_VRAM,
+    EXTRA_DISK, EXTRA_DISK_IO, BATTERY,
+}
 
-/** Data of one carousel page: up to three series of the same length, null for gaps. */
+enum class ChartUnit {
+    PERCENT, BYTES, RATE, CELSIUS, LOAD, WATTS;
+
+    fun format(value: Double): String = when (this) {
+        PERCENT -> Format.pct(value)
+        BYTES -> Format.bytes(value)
+        RATE -> Format.rate(value.toLong())
+        CELSIUS -> Format.temp(value)
+        LOAD -> Format.decimal(value, 2)
+        WATTS -> Format.decimal(value, if (value < 10) 1 else 0) + " W"
+    }
+}
+
+/** How the headline value of a chart is computed from its shown lines. */
+enum class Headline { FIRST, SUM, AVG, MAX, ALL }
+
+/**
+ * One line of a chart. [label] names an entity (sensor, container, card, mount point)
+ * or, when [labelRes] is set, is a stable key for a localized name ("read", "host"…).
+ */
+data class ChartLine(
+    val label: String,
+    val points: List<Float?>,
+    @StringRes val labelRes: Int? = null,
+) {
+    val last: Double? get() = points.lastOrNull { it != null }?.toDouble()
+}
+
+/** Data of one carousel page: lines of the same length, null for gaps. */
 data class ChartData(
+    /** Stable across ranges, so the lines the user picked survive a range change. */
+    val key: String,
     val kind: ChartKind,
-    val series: List<List<Float?>>,
+    val lines: List<ChartLine>,
+    val unit: ChartUnit,
     /** Fixed top of the y axis (100 for percentages), or null to fit the data. */
     val max: Float?,
-    val current: String,
-)
+    val headline: Headline = Headline.FIRST,
+    /** Entity name shown in the title of per-entity pages (mount point, GPU). */
+    val name: String = "",
+    /** Lines are entities the user can show or hide, drawn in the categorical palette. */
+    val pickable: Boolean = false,
+    /** Lines shown until the user picks; the first [ChartPicks.MAX] lines when null. */
+    val defaultShown: List<String>? = null,
+    val from: Instant? = null,
+    val to: Instant? = null,
+    /** Time of each point, null at the gaps; same length as the lines. */
+    val times: List<Instant?> = emptyList(),
+) {
+    val series: List<List<Float?>> get() = lines.map { it.points }
+
+    /** The point nearest to [fraction] of the width (0 = oldest, 1 = latest), skipping gaps. */
+    fun pointAt(fraction: Float): Int? {
+        if (times.isEmpty()) return null
+        val exact = fraction.coerceIn(0f, 1f) * (times.size - 1)
+        return times.indices.filter { times[it] != null }.minByOrNull { abs(it - exact) }
+    }
+
+    /** Headline of the [shown] lines at point [at], or at their latest values when null. */
+    fun headline(shown: List<ChartLine> = lines, at: Int? = null): String {
+        val values = shown.mapNotNull { if (at == null) it.last else it.points.getOrNull(at)?.toDouble() }
+        if (values.isEmpty()) return "—"
+        return when (headline) {
+            Headline.FIRST -> unit.format(values.first())
+            Headline.SUM -> unit.format(values.sum())
+            Headline.AVG -> unit.format(values.average())
+            Headline.MAX -> unit.format(values.max())
+            Headline.ALL -> values.joinToString(" ") { unit.format(it) }
+        }
+    }
+}
+
+/**
+ * Lines shown on a pickable chart, each with its palette slot. A line keeps its slot
+ * while shown, so hiding one never repaints the others.
+ */
+object ChartPicks {
+    const val MAX = 8
+
+    fun default(chart: ChartData): Map<String, Int> =
+        chart.lines.map { it.label }
+            .filter { chart.defaultShown == null || it in chart.defaultShown }
+            .take(MAX)
+            .withIndex()
+            .associate { it.value to it.index }
+
+    fun toggle(current: Map<String, Int>, label: String): Map<String, Int> = when {
+        label in current -> current - label
+        current.size >= MAX -> current
+        else -> current + (label to (0 until MAX).first { it !in current.values })
+    }
+}
 
 object ChartSeries {
+
+    private const val DOCKER_SHOWN = 5
 
     /**
      * Turns stats records into carousel pages. A gap longer than 1.5 × the aggregation
      * interval becomes a null point so the line breaks, like appendData() in the web UI.
+     * With [peaks], CPU and I/O show the highest 1-minute value of each aggregate
+     * instead of its average ("max 1 min" in the web UI).
      */
-    fun build(records: List<StatsRecord>, docker: List<ContainerStatsRecord>, range: ChartRange): List<ChartData> {
-        val points = withGaps(records, range)
+    fun build(
+        records: List<StatsRecord>,
+        docker: List<ContainerStatsRecord>,
+        range: ChartRange,
+        peaks: Boolean = false,
+    ): List<ChartData> {
+        val (points, times) = withGaps(records, range)
         if (points.none { it != null }) return emptyList()
-        val last = records.lastOrNull()?.stats ?: SystemStats()
-        val dockerCpu = alignDocker(records, points, docker, range)
+        val from = times.firstOrNull { it != null }?.let(Instant::ofEpochMilli)
+        val to = times.lastOrNull { it != null }?.let(Instant::ofEpochMilli)
+        val instants = times.map { it?.let(Instant::ofEpochMilli) }
+        val containers = alignDocker(points, times, docker, range)
 
-        fun series(f: (SystemStats) -> Double?): List<Float?> = points.map { s -> s?.let(f)?.toFloat() }
+        fun series(f: (SystemStats) -> Number?): List<Float?> = points.map { s -> s?.let(f)?.toFloat() }
+        fun line(res: Int, key: String, f: (SystemStats) -> Number?) = ChartLine(key, series(f), res)
+        fun page(key: String, kind: ChartKind, lines: List<ChartLine>, unit: ChartUnit, max: Float?, headline: Headline = Headline.FIRST, name: String = "") =
+            ChartData(key, kind, lines, unit, max, headline, name, from = from, to = to, times = instants)
+        fun entities(key: String, kind: ChartKind, lines: List<ChartLine>, unit: ChartUnit, max: Float?, headline: Headline, shown: Int = ChartPicks.MAX) =
+            ChartData(
+                key, kind, lines, unit, max, headline,
+                pickable = lines.size > 1,
+                defaultShown = topByMean(lines, shown),
+                from = from, to = to, times = instants,
+            )
 
-        val pages = mutableListOf(
-            ChartData(
-                ChartKind.CPU,
-                listOfNotNull(series { it.cpu }, dockerCpu.takeIf { d -> d.any { it != null } }),
-                100f,
-                Format.pct(last.cpu),
+        val pages = mutableListOf<ChartData>()
+        val dockerCpu = containers.map { c -> c?.values?.sumOf { it.cpu }?.toFloat() }
+        pages += page(
+            "cpu", ChartKind.CPU,
+            listOfNotNull(
+                line(R.string.line_host, "host") { if (peaks) it.cpuPeak else it.cpu },
+                ChartLine("containers", dockerCpu, R.string.line_containers).takeIf { dockerCpu.any { it != null } },
             ),
-            ChartData(ChartKind.MEMORY, listOf(series { it.memPct }), 100f, Format.pct(last.memPct)),
-            ChartData(ChartKind.DISK, listOf(series { it.diskPct }), 100f, Format.pct(last.diskPct)),
-            ChartData(
-                ChartKind.DISK_IO,
-                listOf(series { it.diskReadBps.toDouble() }, series { it.diskWriteBps.toDouble() }),
-                null,
-                Format.rate(last.diskReadBps + last.diskWriteBps),
-            ),
-            ChartData(
-                ChartKind.NETWORK,
-                listOf(series { it.netRecvBps.toDouble() }, series { it.netSentBps.toDouble() }),
-                null,
-                Format.rate(last.netRecvBps + last.netSentBps),
-            ),
+            ChartUnit.PERCENT, 100f,
         )
+        pages += page("memory", ChartKind.MEMORY, listOf(line(R.string.line_used, "used") { it.memPct }), ChartUnit.PERCENT, 100f)
+        if (records.any { it.stats.swapTotalBytes > 0 }) {
+            pages += page(
+                "swap", ChartKind.SWAP,
+                listOf(line(R.string.line_used, "used") { it.swapUsedBytes }),
+                ChartUnit.BYTES,
+                records.maxOf { it.stats.swapTotalBytes }.toFloat(),
+            )
+        }
+        pages += page("disk", ChartKind.DISK, listOf(line(R.string.line_used, "used") { it.diskPct }), ChartUnit.PERCENT, 100f)
+        pages += page(
+            "disk-io", ChartKind.DISK_IO,
+            listOf(
+                line(R.string.line_read, "read") { if (peaks) it.diskReadPeakBps else it.diskReadBps },
+                line(R.string.line_write, "write") { if (peaks) it.diskWritePeakBps else it.diskWriteBps },
+            ),
+            ChartUnit.RATE, null, Headline.SUM,
+        )
+        pages += page(
+            "network", ChartKind.NETWORK,
+            listOf(
+                line(R.string.line_in, "in") { if (peaks) it.netRecvPeakBps else it.netRecvBps },
+                line(R.string.line_out, "out") { if (peaks) it.netSentPeakBps else it.netSentBps },
+            ),
+            ChartUnit.RATE, null, Headline.SUM,
+        )
+
+        if (containers.any { it != null }) {
+            fun perContainer(f: (ContainerStat) -> Number): List<ChartLine> =
+                containers.filterNotNull().flatMap { it.keys }.distinct().sortedWith(String.CASE_INSENSITIVE_ORDER)
+                    .map { name -> ChartLine(name, containers.map { c -> c?.get(name)?.let(f)?.toFloat() }) }
+                    .filter { l -> l.points.any { it != null } }
+            pages += entities("docker-cpu", ChartKind.DOCKER_CPU, perContainer { it.cpu }, ChartUnit.PERCENT, null, Headline.SUM, DOCKER_SHOWN)
+            pages += entities(
+                "docker-memory", ChartKind.DOCKER_MEMORY,
+                perContainer { it.mem * 1024 * 1024 }, ChartUnit.BYTES, null, Headline.SUM, DOCKER_SHOWN,
+            )
+            val net = perContainer { it.netBps }
+            if (net.any { l -> l.points.any { (it ?: 0f) > 0f } }) {
+                pages += entities("docker-network", ChartKind.DOCKER_NETWORK, net, ChartUnit.RATE, null, Headline.SUM, DOCKER_SHOWN)
+            }
+        }
+
         if (records.any { it.stats.loadAvg.isNotEmpty() }) {
-            pages += ChartData(
-                ChartKind.LOAD,
-                (0..2).map { i -> series { it.loadAvg.getOrNull(i) } },
-                null,
-                last.loadAvg.joinToString(" ") { Format.decimal(it, 2) },
+            pages += page(
+                "load", ChartKind.LOAD,
+                listOf(R.string.line_load1, R.string.line_load5, R.string.line_load15).mapIndexed { i, res ->
+                    line(res, "load$i") { it.loadAvg.getOrNull(i) }
+                },
+                ChartUnit.LOAD, null, Headline.ALL,
             )
         }
-        if (records.any { it.stats.temperatures.isNotEmpty() }) {
-            pages += ChartData(
-                ChartKind.TEMPERATURE,
-                listOf(series { it.maxTemperature }),
-                null,
-                last.maxTemperature?.let { Format.temp(it) } ?: "—",
+
+        val sensors = records.flatMap { it.stats.temperatures.keys }.distinct().sortedWith(String.CASE_INSENSITIVE_ORDER)
+        if (sensors.isNotEmpty()) {
+            pages += entities(
+                "temperature", ChartKind.TEMPERATURE,
+                sensors.map { name -> ChartLine(name, series { it.temperatures[name] }) },
+                ChartUnit.CELSIUS, null, Headline.MAX,
             )
         }
-        if (records.any { it.stats.gpus.isNotEmpty() }) {
-            pages += ChartData(
-                ChartKind.GPU,
-                listOf(series { s -> s.gpus.values.map { it.usage }.average().takeIf { !it.isNaN() } }),
-                100f,
-                Format.pct(last.gpus.values.map { it.usage }.average().takeIf { !it.isNaN() } ?: 0.0),
-            )
+
+        val gpuIds = records.flatMap { it.stats.gpus.keys }.distinct().sorted()
+        if (gpuIds.isNotEmpty()) {
+            val names = gpuNames(records, gpuIds)
+            fun perGpu(f: (GpuStats) -> Double) =
+                gpuIds.map { id -> ChartLine(names.getValue(id), series { s -> s.gpus[id]?.let(f) }) }
+            pages += entities("gpu", ChartKind.GPU, perGpu { it.usage }, ChartUnit.PERCENT, 100f, Headline.AVG)
+            if (records.any { r -> r.stats.gpus.values.any { it.power > 0 } }) {
+                pages += entities("gpu-power", ChartKind.GPU_POWER, perGpu { it.power }, ChartUnit.WATTS, null, Headline.SUM)
+            }
+            gpuIds.forEach { id ->
+                val total = records.maxOf { it.stats.gpus[id]?.memTotal ?: 0.0 }
+                if (total > 0) {
+                    pages += page(
+                        "gpu-vram:$id", ChartKind.GPU_VRAM,
+                        listOf(line(R.string.line_used, "used") { s -> s.gpus[id]?.let { it.memUsed * 1024 * 1024 } }),
+                        ChartUnit.BYTES, (total * 1024 * 1024).toFloat(),
+                        name = names.getValue(id),
+                    )
+                }
+            }
         }
-        return pages
+
+        val mounts = records.flatMap { it.stats.extraFs.keys }.distinct().sortedWith(String.CASE_INSENSITIVE_ORDER)
+        if (mounts.isNotEmpty()) {
+            pages += entities(
+                "extra-disk", ChartKind.EXTRA_DISK,
+                mounts.map { name -> ChartLine(name, series { it.extraFs[name]?.pct }) },
+                ChartUnit.PERCENT, 100f, Headline.MAX,
+            )
+            mounts.forEach { name ->
+                pages += page(
+                    "extra-disk-io:$name", ChartKind.EXTRA_DISK_IO,
+                    listOf(
+                        line(R.string.line_read, "read") { s -> s.extraFs[name]?.let { if (peaks) it.readPeakBps else it.readBps } },
+                        line(R.string.line_write, "write") { s -> s.extraFs[name]?.let { if (peaks) it.writePeakBps else it.writeBps } },
+                    ),
+                    ChartUnit.RATE, null, Headline.SUM, name = name,
+                )
+            }
+        }
+
+        if (records.any { (it.stats.batteryPct ?: 0) > 0 }) {
+            pages += page("battery", ChartKind.BATTERY, listOf(line(R.string.line_charge, "charge") { it.batteryPct }), ChartUnit.PERCENT, 100f)
+        }
+        return pages.filter { it.lines.isNotEmpty() }
     }
 
-    private fun withGaps(records: List<StatsRecord>, range: ChartRange): List<SystemStats?> {
+    /** Points with a null inserted at each gap, and the time of each point. */
+    private fun withGaps(records: List<StatsRecord>, range: ChartRange): Pair<List<SystemStats?>, List<Long?>> {
         val out = ArrayList<SystemStats?>(records.size + 4)
+        val times = ArrayList<Long?>(records.size + 4)
         var prev: Instant? = null
         val limit = range.intervalSeconds * 1500 // ms, 1.5 × interval
         for (r in records) {
             val t = Format.parseDate(r.created)
-            if (prev != null && t != null && t.toEpochMilli() - prev.toEpochMilli() > limit) out += null
+            if (prev != null && t != null && t.toEpochMilli() - prev.toEpochMilli() > limit) {
+                out += null
+                times += null
+            }
             out += r.stats
+            times += t?.toEpochMilli()
             if (t != null) prev = t
         }
-        return out
+        return out to times
     }
 
-    /** Total CPU of all containers, matched to the system points by nearest timestamp. */
+    /** Containers of the `container_stats` record nearest to each point, by name. */
     private fun alignDocker(
-        records: List<StatsRecord>,
         points: List<SystemStats?>,
+        times: List<Long?>,
         docker: List<ContainerStatsRecord>,
         range: ChartRange,
-    ): List<Float?> {
-        if (docker.isEmpty()) return emptyList()
-        val dockerTimes = docker.map { (Format.parseDate(it.created)?.toEpochMilli() ?: 0L) to it.stats.sumOf { c -> c.cpu } }
+    ): List<Map<String, ContainerStat>?> {
+        if (docker.isEmpty()) return points.map { null }
+        val dockerTimes = docker.map { Format.parseDate(it.created)?.toEpochMilli() ?: 0L }
         val tolerance = range.intervalSeconds * 500 // ms, half an interval
-        val recordTimes = records.map { Format.parseDate(it.created)?.toEpochMilli() }
-        val values = ArrayList<Float?>(points.size)
-        var ri = 0
         var di = 0
-        for (p in points) {
-            if (p == null) {
-                values += null; continue
-            }
-            val t = recordTimes.getOrNull(ri++)
-            if (t == null) {
-                values += null; continue
-            }
-            while (di < dockerTimes.lastIndex && dockerTimes[di + 1].first <= t + tolerance) di++
-            val (dt, cpu) = dockerTimes[di]
-            values += if (kotlin.math.abs(dt - t) <= tolerance) cpu.toFloat() else null
+        return points.indices.map { i ->
+            val t = times[i]
+            if (points[i] == null || t == null) return@map null
+            while (di < dockerTimes.lastIndex && dockerTimes[di + 1] <= t + tolerance) di++
+            if (abs(dockerTimes[di] - t) <= tolerance) docker[di].stats.associateBy { it.name } else null
         }
-        return values
+    }
+
+    /** The [n] lines with the highest average, or null when every line fits. */
+    private fun topByMean(lines: List<ChartLine>, n: Int): List<String>? {
+        if (lines.size <= n) return null
+        return lines.sortedByDescending { l -> l.points.filterNotNull().average().takeIf { !it.isNaN() } ?: 0.0 }
+            .take(n)
+            .map { it.label }
+    }
+
+    /** Card names, with the id appended when two cards share a model name. */
+    private fun gpuNames(records: List<StatsRecord>, ids: List<String>): Map<String, String> {
+        val raw = ids.associateWith { id ->
+            records.asReversed().firstNotNullOfOrNull { it.stats.gpus[id]?.name?.takeIf(String::isNotBlank) } ?: id
+        }
+        val dup = raw.values.groupingBy { it }.eachCount()
+        return raw.mapValues { (id, name) -> if ((dup[name] ?: 0) > 1 && name != id) "$name #$id" else name }
     }
 }

@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -48,6 +50,7 @@ import app.matthieu.beszelservermonitor.data.BeszelRepository
 import app.matthieu.beszelservermonitor.data.ChartRange
 import app.matthieu.beszelservermonitor.data.model.AlertRecord
 import app.matthieu.beszelservermonitor.data.model.ContainerRecord
+import app.matthieu.beszelservermonitor.data.model.ContainerStatsRecord
 import app.matthieu.beszelservermonitor.data.model.ServiceState
 import app.matthieu.beszelservermonitor.data.model.SmartDeviceRecord
 import app.matthieu.beszelservermonitor.data.model.StatsRecord
@@ -90,6 +93,10 @@ data class SystemState(
     val smart: List<SmartDeviceRecord> = emptyList(),
     val services: List<SystemdServiceRecord> = emptyList(),
     val alerts: List<AlertRecord> = emptyList(),
+    /** "Max 1 min": peaks instead of averages, on ranges longer than an hour. */
+    val peaks: Boolean = false,
+    /** Lines the user picked on pickable charts, by chart key: line label → palette slot. */
+    val picks: Map<String, Map<String, Int>> = emptyMap(),
 )
 
 class SystemViewModel(private val repo: BeszelRepository, private val id: String) : ViewModel() {
@@ -97,6 +104,8 @@ class SystemViewModel(private val repo: BeszelRepository, private val id: String
         private set
     private var chartsJob: Job? = null
     private var lastChartLoad: Instant = Instant.EPOCH
+    private var lastStats: List<StatsRecord> = emptyList()
+    private var lastDocker: List<ContainerStatsRecord> = emptyList()
 
     fun refresh(pull: Boolean = false) {
         viewModelScope.launch { load(pull) }
@@ -106,6 +115,16 @@ class SystemViewModel(private val repo: BeszelRepository, private val id: String
         if (range == state.range) return
         state = state.copy(range = range, chartsLoading = true, charts = emptyList())
         loadCharts()
+    }
+
+    fun setPeaks(peaks: Boolean) {
+        if (peaks == state.peaks) return
+        state = state.copy(peaks = peaks, charts = ChartSeries.build(lastStats, lastDocker, state.range, peaks && state.range != ChartRange.H1))
+    }
+
+    fun togglePick(chart: ChartData, label: String) {
+        val current = state.picks[chart.key] ?: ChartPicks.default(chart)
+        state = state.copy(picks = state.picks + (chart.key to ChartPicks.toggle(current, label)))
     }
 
     private suspend fun load(pull: Boolean = false) {
@@ -151,7 +170,9 @@ class SystemViewModel(private val repo: BeszelRepository, private val id: String
                     val stats = async { repo.stats(id, range) }
                     val docker = async { runCatching { repo.containerStats(id, range) }.getOrDefault(emptyList()) }
                     val records = stats.await()
-                    val charts = ChartSeries.build(records, docker.await(), range)
+                    lastStats = records
+                    lastDocker = docker.await()
+                    val charts = ChartSeries.build(records, lastDocker, range, state.peaks && range != ChartRange.H1)
                     state = state.copy(
                         chartsLoading = false,
                         charts = charts,
@@ -191,6 +212,7 @@ fun SystemScreen(systemId: String, onBack: () -> Unit, onDisks: (Int) -> Unit, o
     val state = vm.state
     val bento = LocalBento.current
     var showInfo by rememberSaveable { mutableStateOf(false) }
+    var openChart by rememberSaveable { mutableStateOf<String?>(null) }
     WhileVisible(vm) { vm.observe() }
 
     val system = state.system
@@ -209,7 +231,7 @@ fun SystemScreen(systemId: String, onBack: () -> Unit, onDisks: (Int) -> Unit, o
                 state.error != null && system == null -> ErrorCard(state.error, { vm.refresh() }, Modifier.padding(16.dp))
                 system != null -> {
                     if (system.status != SystemStatus.UP) StatusBanner(system)
-                    Charts(state, vm::setRange)
+                    Charts(state, vm::setRange, vm::setPeaks) { openChart = it }
                     Tiles(state, onDisks)
                     if (state.containers.isNotEmpty()) DockerCard(state.containers, system.info.podman || state.details?.podman == true, onContainers)
                 }
@@ -217,6 +239,16 @@ fun SystemScreen(systemId: String, onBack: () -> Unit, onDisks: (Int) -> Unit, o
         }
     }
     if (showInfo && system != null) InfoSheet(system, state.details) { showInfo = false }
+    state.charts.firstOrNull { it.key == openChart }?.let { chart ->
+        ChartSheet(
+            chart = chart,
+            picks = state.picks[chart.key],
+            range = state.range,
+            peaks = state.peaks && state.range != ChartRange.H1 && chart.kind in PEAK_KINDS,
+            onToggle = { vm.togglePick(chart, it) },
+            onDismiss = { openChart = null },
+        )
+    }
 }
 
 @Composable
@@ -253,8 +285,14 @@ private fun StatusBanner(system: SystemRecord) {
     }
 }
 
+/** Charts whose values change with "Max 1 min". */
+private val PEAK_KINDS = setOf(ChartKind.CPU, ChartKind.DISK_IO, ChartKind.NETWORK, ChartKind.EXTRA_DISK_IO)
+
+/** Past this many pages the indicator shows "3 / 17" instead of dots. */
+private const val MAX_DOTS = 12
+
 @Composable
-private fun Charts(state: SystemState, onRange: (ChartRange) -> Unit) {
+private fun Charts(state: SystemState, onRange: (ChartRange) -> Unit, onPeaks: (Boolean) -> Unit, onOpen: (String) -> Unit) {
     val bento = LocalBento.current
     val pager = rememberPagerState { state.charts.size.coerceAtLeast(1) }
     Column(
@@ -275,33 +313,24 @@ private fun Charts(state: SystemState, onRange: (ChartRange) -> Unit) {
                     color = bento.heroMute,
                     modifier = Modifier.align(Alignment.Center),
                 )
-                else -> HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
-                    ChartPage(state.charts[page])
-                }
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                ChartRange.entries.forEach { range ->
-                    val selected = range == state.range
-                    Box(
-                        Modifier
-                            .height(30.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(if (selected) Color(0xFF2B313B) else Color.Transparent)
-                            .clickable(role = Role.Tab) { onRange(range) }
-                            .semantics { this.selected = selected }
-                            .padding(horizontal = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(rangeLabel(range), style = BentoType.smallStrong, color = if (selected) Color.White else bento.heroMute)
+                else -> HorizontalPager(pager, Modifier.fillMaxSize(), key = { state.charts.getOrNull(it)?.key ?: it }) { page ->
+                    state.charts.getOrNull(page)?.let { chart ->
+                        ChartPage(chart, state.picks[chart.key]) { onOpen(chart.key) }
                     }
                 }
             }
-            if (state.charts.size > 1) {
-                val description = stringResource(R.string.chart_pager_a11y, pager.currentPage + 1, state.charts.size)
-                Row(Modifier.semantics { contentDescription = description }, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        }
+        if (state.charts.size > 1) {
+            Spacer(Modifier.height(10.dp))
+            val description = stringResource(R.string.chart_pager_a11y, pager.currentPage + 1, state.charts.size)
+            Row(
+                Modifier.fillMaxWidth().semantics { contentDescription = description },
+                horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (state.charts.size > MAX_DOTS) {
+                    Text("${pager.currentPage + 1} / ${state.charts.size}", style = BentoType.smallStrong, color = bento.heroMute)
+                } else {
                     repeat(state.charts.size) { i ->
                         Box(
                             Modifier
@@ -314,37 +343,50 @@ private fun Charts(state: SystemState, onRange: (ChartRange) -> Unit) {
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ChartPage(chart: ChartData) {
-    val bento = LocalBento.current
-    val title = stringResource(
-        when (chart.kind) {
-            ChartKind.CPU -> R.string.chart_cpu
-            ChartKind.MEMORY -> R.string.chart_memory
-            ChartKind.DISK -> R.string.chart_disk
-            ChartKind.DISK_IO -> R.string.chart_disk_io
-            ChartKind.NETWORK -> R.string.chart_network
-            ChartKind.LOAD -> R.string.chart_load
-            ChartKind.TEMPERATURE -> R.string.chart_temperature
-            ChartKind.GPU -> R.string.chart_gpu
-        },
-    )
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = BentoType.title(), color = Color.White, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(chart.current, style = BentoType.display(22.sp), color = bento.accent, maxLines = 1)
+        Spacer(Modifier.height(10.dp))
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ChartRange.entries.forEach { range ->
+                val selected = range == state.range
+                Box(
+                    Modifier
+                        .height(30.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(if (selected) Color(0xFF2B313B) else Color.Transparent)
+                        .clickable(role = Role.Tab) { onRange(range) }
+                        .semantics { this.selected = selected }
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(rangeLabel(range), style = BentoType.smallStrong, color = if (selected) Color.White else bento.heroMute)
+                }
+            }
+            if (state.range != ChartRange.H1) {
+                Spacer(Modifier.width(8.dp))
+                val description = stringResource(R.string.chart_peaks_a11y)
+                Box(
+                    Modifier
+                        .height(30.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .border(1.dp, if (state.peaks) bento.accent else Color(0xFF2B313B), RoundedCornerShape(9.dp))
+                        .background(if (state.peaks) bento.accent else Color.Transparent)
+                        .toggleable(value = state.peaks, role = Role.Switch, onValueChange = onPeaks)
+                        .semantics { contentDescription = description }
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        stringResource(R.string.chart_peaks),
+                        style = BentoType.smallStrong,
+                        color = if (state.peaks) bento.onAccent else bento.heroMute,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
-        Spacer(Modifier.height(8.dp))
-        LineChart(
-            series = chart.series,
-            colors = listOf(bento.accent, bento.chart2, Color(0xFFC4CAD4)),
-            max = chart.max,
-            modifier = Modifier.fillMaxWidth().height(84.dp),
-            description = "$title ${chart.current}",
-        )
     }
 }
 
