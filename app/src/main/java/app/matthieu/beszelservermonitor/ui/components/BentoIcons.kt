@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 /** The stroke icons of design C, redrawn from the canvas SVGs (24 × 24 grid). */
 object BentoIcons {
     val Plus = stroke("M12 5v14M5 12h14", width = 2.2f)
+    val Minus = stroke("M5 12h14", width = 2.2f)
     val Back = stroke("m15 18-6-6 6-6")
     val Chevron = stroke("m9 6 6 6-6 6")
     val Fleet = stroke(

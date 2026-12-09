@@ -13,11 +13,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -44,15 +46,19 @@ import app.matthieu.beszelservermonitor.R
 import app.matthieu.beszelservermonitor.data.BeszelRepository
 import app.matthieu.beszelservermonitor.data.model.AlertHistoryRecord
 import app.matthieu.beszelservermonitor.data.model.AlertRecord
+import app.matthieu.beszelservermonitor.data.model.AlertSpec
 import app.matthieu.beszelservermonitor.data.model.SystemRecord
 import app.matthieu.beszelservermonitor.ui.FloatingNavClearance
 import app.matthieu.beszelservermonitor.ui.Format
 import app.matthieu.beszelservermonitor.ui.WhileVisible
 import app.matthieu.beszelservermonitor.ui.alertCurrentValue
 import app.matthieu.beszelservermonitor.ui.alertLabel
+import app.matthieu.beszelservermonitor.ui.alertRuleText
+import app.matthieu.beszelservermonitor.ui.alertTitle
 import app.matthieu.beszelservermonitor.ui.alertUnit
 import app.matthieu.beszelservermonitor.ui.appViewModel
 import app.matthieu.beszelservermonitor.ui.components.BentoCard
+import app.matthieu.beszelservermonitor.ui.components.BentoIcons
 import app.matthieu.beszelservermonitor.ui.components.ChipRow
 import app.matthieu.beszelservermonitor.ui.components.EmptyCard
 import app.matthieu.beszelservermonitor.ui.components.ErrorCard
@@ -95,6 +101,11 @@ data class AlertsState(
 class AlertsViewModel(private val repo: BeszelRepository) : ViewModel() {
     var state by mutableStateOf(AlertsState())
         private set
+
+    /** The rule editor; a change reloads the rules in case realtime events are late or off. */
+    val editor = AlertEditor(repo, viewModelScope) {
+        state = state.copy(alerts = repo.alerts())
+    }
 
     fun refresh(pull: Boolean = false) {
         viewModelScope.launch { load(pull) }
@@ -207,6 +218,7 @@ fun AlertsScreen(onSystem: (String) -> Unit) {
                     }
                 }
                 else -> {
+                    item { AllSystemsCard { vm.editor.open(null) } }
                     if (state.alerts.isEmpty()) {
                         item { EmptyCard(stringResource(R.string.alerts_rules_empty), Modifier.padding(horizontal = 16.dp)) }
                     }
@@ -214,11 +226,20 @@ fun AlertsScreen(onSystem: (String) -> Unit) {
                         .toList()
                         .sortedBy { (id, _) -> state.systems[id]?.name?.lowercase() ?: id }
                         .forEach { (systemId, rules) ->
-                            item(key = "rules-$systemId") { RulesCard(state.systems[systemId]?.name ?: systemId, rules) }
+                            item(key = "rules-$systemId") {
+                                RulesCard(state.systems[systemId]?.name ?: systemId, rules) { vm.editor.open(systemId) }
+                            }
                         }
+                    val withoutRules = state.systems.values
+                        .filter { s -> state.alerts.none { it.system == s.id } }
+                        .sortedBy { it.name.lowercase() }
+                    if (withoutRules.isNotEmpty()) {
+                        item { SectionTitle(stringResource(R.string.alerts_rules_without)) }
+                        item(key = "without-rules") { SystemsWithoutRules(withoutRules) { vm.editor.open(it) } }
+                    }
                     item {
                         Text(
-                            stringResource(R.string.alerts_rules_readonly),
+                            stringResource(R.string.alerts_rules_tap_hint),
                             style = BentoType.small,
                             color = bento.mute,
                             modifier = Modifier.padding(horizontal = 20.dp),
@@ -228,6 +249,7 @@ fun AlertsScreen(onSystem: (String) -> Unit) {
             }
         }
     }
+    AlertEditorSheet(vm.editor)
 }
 
 @Composable
@@ -240,26 +262,22 @@ private fun ActiveAlertCard(alert: AlertRecord, state: AlertsState, onOpen: () -
     val bento = LocalBento.current
     val system = state.systems[alert.system]
     val isStatus = alert.name == "Status"
+    // Kinds without a threshold (offline, unhealthy container, failed service) show how long it lasts.
+    val isState = AlertSpec.of(alert.name)?.hasThreshold == false
     val bg = if (isStatus) bento.hot else bento.warm
     val fg = if (isStatus) bento.hotFg else bento.warmFg
     val since = state.since(alert)
     val unit = alertUnit(alert.name)
-    val value: Pair<String, String> = if (isStatus) {
+    val value: Pair<String, String> = if (isState) {
         val (n, u) = Format.since(since).split(" ").let { it[0] to it.getOrElse(1) { "" } }
         n to u
     } else {
         (alertCurrentValue(alert.name, system)?.let { Format.decimal(it, if (unit == "%" || unit == "°C") 0 else 1) } ?: "—") to unit
     }
     val title = "${system?.name ?: alert.system} · ${stringResource(alertLabel(alert.name))}"
-    val detail = if (isStatus) {
-        stringResource(R.string.alert_down_since, since?.let { Format.time(it) } ?: "—")
-    } else {
-        stringResource(
-            R.string.alert_threshold_since,
-            Format.decimal(alert.value, 0) + unit.let { if (it.isEmpty()) "" else " $it" },
-            Format.decimal(alert.min, 0),
-            Format.since(since),
-        )
+    val detail = when {
+        isStatus -> stringResource(R.string.alert_down_since, since?.let { Format.time(it) } ?: "—")
+        else -> stringResource(R.string.alert_rule_since, alertRuleText(alert.name, alert.value, alert.min), Format.since(since))
     }
     BentoCard(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), background = bg, dashed = if (isStatus) bento.hotLine else null, padding = PaddingValues(16.dp)) {
         Row(verticalAlignment = Alignment.Top) {
@@ -339,25 +357,56 @@ private fun RulesSummary(count: Int, onClick: () -> Unit) {
 }
 
 @Composable
-private fun RulesCard(systemName: String, rules: List<AlertRecord>) {
+private fun RulesCard(systemName: String, rules: List<AlertRecord>, onEdit: () -> Unit) {
     val bento = LocalBento.current
-    BentoCard(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), radius = 22.dp, padding = PaddingValues(vertical = 10.dp)) {
-        Text(systemName, style = BentoType.title(), color = bento.ink, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-        rules.forEach { r ->
+    BentoCard(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), radius = 22.dp, padding = PaddingValues(vertical = 10.dp), onClick = onEdit) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(systemName, style = BentoType.title(), color = bento.ink, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(R.string.action_edit), style = BentoType.label, color = bento.mute)
+            Icon(BentoIcons.Chevron, contentDescription = null, tint = bento.mute, modifier = Modifier.size(18.dp))
+        }
+        val order = AlertSpec.ALL.map { it.name }
+        rules.sortedBy { r -> order.indexOf(r.name).let { if (it < 0) Int.MAX_VALUE else it } }.forEach { r ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 StatusDot(if (r.triggered) bento.warn else bento.ok)
                 Spacer(Modifier.width(10.dp))
-                Text(stringResource(alertLabel(r.name)), style = BentoType.smallStrong, color = bento.ink, modifier = Modifier.weight(1f))
-                val unit = alertUnit(r.name)
-                Text(
-                    if (r.name == "Status") {
-                        stringResource(R.string.rule_status, Format.decimal(r.min, 0))
-                    } else {
-                        stringResource(R.string.rule_threshold, Format.decimal(r.value, 0) + (if (unit.isEmpty()) "" else " $unit"), Format.decimal(r.min, 0))
-                    },
-                    style = BentoType.small,
-                    color = bento.mute,
-                )
+                Text(stringResource(alertTitle(r.name)), style = BentoType.smallStrong, color = bento.ink, modifier = Modifier.weight(1f))
+                Text(alertRuleText(r.name, r.value, r.min), style = BentoType.small, color = bento.mute)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AllSystemsCard(onClick: () -> Unit) {
+    val bento = LocalBento.current
+    BentoCard(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), background = bento.inv, radius = 22.dp, onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.alerts_rules_all), style = BentoType.title(), color = bento.invInk)
+                Text(stringResource(R.string.alerts_rules_all_hint), style = BentoType.small, color = bento.invInk.copy(alpha = 0.75f))
+            }
+            Icon(BentoIcons.Plus, contentDescription = null, tint = bento.invInk, modifier = Modifier.size(22.dp))
+        }
+    }
+}
+
+@Composable
+private fun SystemsWithoutRules(systems: List<SystemRecord>, onEdit: (String) -> Unit) {
+    val bento = LocalBento.current
+    BentoCard(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), radius = 22.dp, padding = PaddingValues(vertical = 6.dp)) {
+        systems.forEachIndexed { i, s ->
+            if (i > 0) HorizontalDivider(color = bento.track, modifier = Modifier.padding(horizontal = 16.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button, onClick = { onEdit(s.id) })
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(s.name.ifBlank { s.id }, style = BentoType.smallStrong, color = bento.ink, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.alerts_rules_add), style = BentoType.label, color = bento.mute)
+                Icon(BentoIcons.Chevron, contentDescription = null, tint = bento.mute, modifier = Modifier.size(18.dp))
             }
         }
     }
