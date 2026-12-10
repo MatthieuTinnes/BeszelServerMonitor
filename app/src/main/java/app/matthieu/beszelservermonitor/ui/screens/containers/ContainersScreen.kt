@@ -56,6 +56,7 @@ import app.matthieu.beszelservermonitor.ui.components.EmptyCard
 import app.matthieu.beszelservermonitor.ui.components.ErrorCard
 import app.matthieu.beszelservermonitor.ui.components.Loading
 import app.matthieu.beszelservermonitor.ui.components.ScreenTitle
+import app.matthieu.beszelservermonitor.ui.components.SearchField
 import app.matthieu.beszelservermonitor.ui.components.StatusDot
 import app.matthieu.beszelservermonitor.ui.components.TextSheet
 import app.matthieu.beszelservermonitor.ui.screens.disks.LogSheet
@@ -196,7 +197,7 @@ fun ContainersScreen(systemId: String?, onBack: (() -> Unit)?) {
                             Counter(stopped, stringResource(R.string.containers_stopped), bento.surf, bento.mute, Modifier.weight(1f))
                         }
                     }
-                    item { SearchField(query, { query = it }) }
+                    item { SearchField(query, { query = it }, stringResource(R.string.containers_search), Modifier.padding(horizontal = 16.dp)) }
                     groups.forEach { (sysId, containers) ->
                         item(key = "h-$sysId") {
                             Text(
@@ -232,43 +233,6 @@ private fun Counter(count: Int, label: String, bg: androidx.compose.ui.graphics.
     BentoCard(modifier.height(76.dp), background = bg, radius = 20.dp, padding = PaddingValues(12.dp)) {
         Text(count.toString(), style = BentoType.display(24.sp), color = bento.ink)
         Text(label, style = BentoType.small, color = fg, maxLines = 1)
-    }
-}
-
-@Composable
-private fun SearchField(query: String, onChange: (String) -> Unit) {
-    val bento = LocalBento.current
-    Row(
-        Modifier
-            .padding(horizontal = 16.dp)
-            .fillMaxWidth()
-            .height(48.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(bento.surf)
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(BentoIcons.Search, contentDescription = null, tint = bento.mute, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(10.dp))
-        Box(Modifier.weight(1f)) {
-            if (query.isEmpty()) Text(stringResource(R.string.containers_search), style = BentoType.body, color = bento.mute)
-            BasicTextField(
-                query,
-                onChange,
-                singleLine = true,
-                textStyle = BentoType.body.copy(color = bento.ink),
-                cursorBrush = SolidColor(bento.ink),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        if (query.isNotEmpty()) {
-            Icon(
-                BentoIcons.Close,
-                contentDescription = stringResource(R.string.action_clear),
-                tint = bento.mute,
-                modifier = Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).clickable { onChange("") }.padding(7.dp),
-            )
-        }
     }
 }
 

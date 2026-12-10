@@ -316,6 +316,34 @@ data class SmartDeviceRecord(
     val healthy: Boolean get() = state.equals("PASSED", true) || state.equals("OK", true)
 }
 
+/** The `attributes` field of a `smart_devices` record, fetched on demand (it can be long). */
+@Serializable
+data class SmartAttributes(
+    val attributes: List<SmartAttribute> = emptyList(),
+)
+
+/**
+ * One S.M.A.R.T. attribute (smart.SmartAttribute in the agent). ATA disks fill the normalised
+ * [value], [worst] and [threshold]; NVMe counters only have a [name] and a [raw] value.
+ */
+@Serializable
+data class SmartAttribute(
+    @SerialName("id") val id: Int = 0,
+    @SerialName("n") val name: String = "",
+    @SerialName("v") val value: Int = 0,
+    @SerialName("w") val worst: Int = 0,
+    @SerialName("t") val threshold: Int = 0,
+    @SerialName("rv") val raw: ULong = 0u,
+    /** Raw value as smartctl prints it, when it is not a plain number. */
+    @SerialName("rs") val rawString: String = "",
+    /** "now" or "past" when the attribute fell below its threshold. */
+    @SerialName("wf") val whenFailed: String = "",
+) {
+    val rawText: String get() = rawString.ifBlank { raw.toString() }
+    val hasNormalised: Boolean get() = value > 0 || worst > 0 || threshold > 0
+    val failing: Boolean get() = whenFailed.isNotBlank() || (threshold > 0 && value in 1..threshold)
+}
+
 @Serializable
 data class AlertRecord(
     val id: String,

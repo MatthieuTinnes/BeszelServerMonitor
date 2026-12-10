@@ -22,9 +22,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -34,6 +37,9 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
@@ -46,6 +52,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -53,6 +60,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -148,6 +156,52 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifie
         contentAlignment = Alignment.Center,
     ) {
         Text(text, style = BentoType.label, color = if (selected) bento.invInk else bento.ink, maxLines = 1)
+    }
+}
+
+/** Chip with a leading icon, for actions that sit next to filter chips (sort, columns). */
+@Composable
+fun IconChip(icon: ImageVector, text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val bento = LocalBento.current
+    Row(
+        modifier
+            .height(40.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(bento.surf)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(start = 12.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = bento.ink, modifier = Modifier.size(16.dp))
+        Text(text, style = BentoType.label, color = bento.ink, maxLines = 1)
+    }
+}
+
+/** Sort chip: shows the current key and opens a menu of the others, the current one ticked. */
+@Composable
+fun <T> SortChip(options: List<Pair<T, String>>, selected: T, label: String, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
+    val bento = LocalBento.current
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        IconChip(BentoIcons.Sort, label, { open = true })
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            containerColor = bento.surf,
+            shape = RoundedCornerShape(16.dp),
+        ) {
+            options.forEach { (key, text) ->
+                DropdownMenuItem(
+                    text = { Text(text, style = if (key == selected) BentoType.label else BentoType.body, color = bento.ink) },
+                    onClick = {
+                        open = false
+                        onSelect(key)
+                    },
+                    modifier = Modifier.semantics { this.selected = key == selected },
+                )
+            }
+        }
     }
 }
 
@@ -351,6 +405,48 @@ fun TextSheet(title: String, text: String?, loading: Boolean, error: String?, on
                 }
             }
             Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+/** Rounded search field of the list screens, with a clear button once something is typed. */
+@Composable
+fun SearchField(
+    query: String,
+    onChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+) {
+    val bento = LocalBento.current
+    Row(
+        modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(bento.surf)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(BentoIcons.Search, contentDescription = null, tint = bento.mute, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.weight(1f)) {
+            if (query.isEmpty()) Text(placeholder, style = BentoType.body, color = bento.mute)
+            BasicTextField(
+                query,
+                onChange,
+                singleLine = true,
+                textStyle = BentoType.body.copy(color = bento.ink),
+                cursorBrush = SolidColor(bento.ink),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (query.isNotEmpty()) {
+            Icon(
+                BentoIcons.Close,
+                contentDescription = stringResource(R.string.action_clear),
+                tint = bento.mute,
+                modifier = Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).clickable { onChange("") }.padding(7.dp),
+            )
         }
     }
 }

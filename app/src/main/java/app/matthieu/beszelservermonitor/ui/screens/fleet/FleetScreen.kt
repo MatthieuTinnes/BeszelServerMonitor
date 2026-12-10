@@ -1,5 +1,22 @@
 package app.matthieu.beszelservermonitor.ui.screens.fleet
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.matthieu.beszelservermonitor.data.local.FleetPrefs
+import app.matthieu.beszelservermonitor.data.local.FleetSortKey
+import app.matthieu.beszelservermonitor.data.local.FleetView
+import app.matthieu.beszelservermonitor.data.local.SessionStore
+import app.matthieu.beszelservermonitor.ui.components.Chip
+import app.matthieu.beszelservermonitor.ui.components.IconChip
+import app.matthieu.beszelservermonitor.ui.components.SearchField
+import app.matthieu.beszelservermonitor.ui.components.SortChip
+import app.matthieu.beszelservermonitor.ui.components.SquareIconButton
+import kotlinx.coroutines.flow.Flow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -92,9 +110,16 @@ data class FleetState(
     val lastUpdate: Instant? = null,
 )
 
-class FleetViewModel(private val repo: BeszelRepository) : ViewModel() {
+class FleetViewModel(private val repo: BeszelRepository, private val store: SessionStore) : ViewModel() {
     var state by mutableStateOf(FleetState())
         private set
+
+    /** View, sort and table columns, kept between launches. */
+    val prefs: Flow<FleetPrefs> = store.fleetPrefs
+
+    fun savePrefs(value: FleetPrefs) {
+        viewModelScope.launch { store.setFleetPrefs(value) }
+    }
 
     val hubHost: String get() = repo.hubHost
 
@@ -184,9 +209,23 @@ class FleetViewModel(private val repo: BeszelRepository) : ViewModel() {
 
 @Composable
 fun FleetScreen(onSystem: (String) -> Unit, onAlerts: () -> Unit, onContainers: () -> Unit) {
-    val vm = appViewModel { FleetViewModel(it.repository) }
+    val vm = appViewModel { FleetViewModel(it.repository, it.store) }
     val state = vm.state
+    val prefs by vm.prefs.collectAsStateWithLifecycle(FleetPrefs())
     WhileVisible(vm) { vm.observe() }
+
+    var text by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf(FleetFilter.ALL) }
+    var picker by rememberSaveable { mutableStateOf(false) }
+    val query = FleetQuery(text, filter, prefs.sort, prefs.descending)
+    val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val maxColumns = maxFleetColumns(windowWidth)
+
+    // The fleet is the start screen: back first clears the search and filter, then leaves the app.
+    BackHandler(enabled = text.isNotEmpty() || filter != FleetFilter.ALL) {
+        text = ""
+        filter = FleetFilter.ALL
+    }
 
     val now by produceState(Instant.now()) {
         while (true) {
@@ -195,12 +234,20 @@ fun FleetScreen(onSystem: (String) -> Unit, onAlerts: () -> Unit, onContainers: 
     }
 
     PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = { vm.refresh(pull = true) }, modifier = Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize().navigationBarsPadding(), contentPadding = PaddingValues(bottom = FloatingNavClearance)) {
+        LazyColumn(Modifier.fillMaxSize().navigationBarsPadding().imePadding(), contentPadding = PaddingValues(bottom = FloatingNavClearance)) {
             item {
                 val updated = state.lastUpdate?.let { stringResource(R.string.fleet_updated, Format.since(it, now)) }
                 ScreenTitle(
                     title = stringResource(R.string.fleet_title),
                     subtitle = listOfNotNull(vm.hubHost.ifBlank { null }, updated).joinToString(" · "),
+                    trailing = if (state.systems.isEmpty()) null else ({
+                        val list = prefs.view == FleetView.LIST
+                        SquareIconButton(
+                            if (list) BentoIcons.Fleet else BentoIcons.List,
+                            stringResource(if (list) R.string.fleet_view_tiles else R.string.fleet_view_list),
+                            { vm.savePrefs(prefs.copy(view = if (list) FleetView.TILES else FleetView.LIST)) },
+                        )
+                    }),
                 )
             }
             when {
@@ -212,12 +259,91 @@ fun FleetScreen(onSystem: (String) -> Unit, onAlerts: () -> Unit, onContainers: 
                     EmptyCard(stringResource(R.string.fleet_empty), Modifier.padding(16.dp))
                 }
                 else -> {
+                    // Same order as the containers: summary of everything, then search, filters and results.
                     item { Hero(state, onAlerts) }
-                    item { Tiles(state, now, onSystem) }
-                    if (state.containers.isNotEmpty()) item { ContainersCard(state.containers, onContainers) }
+                    item { SearchField(text, { text = it }, stringResource(R.string.fleet_search), Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp)) }
+                    item {
+                        Controls(
+                            state.systems,
+                            query,
+                            prefs,
+                            onFilter = { filter = it },
+                            onSort = { key -> query.sortedBy(key).let { vm.savePrefs(prefs.copy(sort = it.sort, descending = it.descending)) } },
+                            onColumns = { picker = true },
+                        )
+                    }
+                    val shown = query.apply(state.systems, state.alerts)
+                    when {
+                        shown.isEmpty() -> item { EmptyCard(stringResource(R.string.fleet_no_match), Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp)) }
+                        prefs.view == FleetView.LIST -> item {
+                            FleetTable(
+                                shown,
+                                state.alerts,
+                                prefs.columns.take(maxColumns),
+                                query,
+                                onSort = { key -> query.sortedBy(key).let { vm.savePrefs(prefs.copy(sort = it.sort, descending = it.descending)) } },
+                                onSystem = onSystem,
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
+                            )
+                        }
+                        else -> item { Tiles(state, shown, featured = query.isDefault, now, onSystem) }
+                    }
+                    // A search or a filter is about systems: the containers summary would only be in the way.
+                    if (text.isBlank() && filter == FleetFilter.ALL && state.containers.isNotEmpty()) item { ContainersCard(state.containers, onContainers) }
                 }
             }
         }
+    }
+    if (picker) {
+        ColumnPickerSheet(
+            prefs.columns.take(maxColumns),
+            maxColumns,
+            onChange = { vm.savePrefs(prefs.copy(columns = it)) },
+            onDismiss = { picker = false },
+        )
+    }
+}
+
+/** Status filters with their counts, the sort menu and, in the table view, the column picker. */
+@Composable
+private fun Controls(
+    systems: List<SystemRecord>,
+    query: FleetQuery,
+    prefs: FleetPrefs,
+    onFilter: (FleetFilter) -> Unit,
+    onSort: (FleetSortKey) -> Unit,
+    onColumns: () -> Unit,
+) {
+    val counts = systems.groupingBy { it.status }.eachCount()
+    Row(
+        Modifier.padding(top = 12.dp).fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FleetFilter.entries.forEach { f ->
+            val count = if (f.status == null) systems.size else counts[f.status] ?: 0
+            // Empty statuses are hidden, unless the chip is the one selected.
+            if (count == 0 && f != FleetFilter.ALL && f != query.filter) return@forEach
+            val label = when (f) {
+                FleetFilter.ALL -> R.string.filter_all
+                FleetFilter.UP -> R.string.fleet_filter_up
+                FleetFilter.DOWN -> R.string.fleet_filter_down
+                FleetFilter.PAUSED -> R.string.fleet_filter_paused
+                FleetFilter.PENDING -> R.string.fleet_filter_pending
+            }
+            Chip(stringResource(label, count), f == query.filter, { onFilter(f) })
+        }
+        val keys = buildList {
+            addAll(listOf(FleetSortKey.URGENCY, FleetSortKey.NAME, FleetSortKey.CPU, FleetSortKey.MEMORY, FleetSortKey.DISK))
+            if (prefs.view == FleetView.LIST) prefs.columns.forEach { if (it.sort !in this) add(it.sort) }
+            if (query.sort !in this) add(query.sort)
+        }
+        SortChip(
+            options = keys.map { it to stringResource(sortLabel(it)) },
+            selected = query.sort,
+            label = stringResource(sortLabel(query.sort)) + sortArrow(query, query.sort),
+            onSelect = onSort,
+        )
+        if (prefs.view == FleetView.LIST) IconChip(BentoIcons.Columns, stringResource(R.string.fleet_columns), onColumns)
     }
 }
 
@@ -280,9 +406,9 @@ private fun Hero(state: FleetState, onAlerts: () -> Unit) {
 }
 
 @Composable
-private fun Tiles(state: FleetState, now: Instant, onSystem: (String) -> Unit) {
-    val systems = state.systems.byUrgency(state.alerts)
-    val featured = FleetViewModel.featured(state)
+private fun Tiles(state: FleetState, systems: List<SystemRecord>, featured: Boolean, now: Instant, onSystem: (String) -> Unit) {
+    // The big tile with its chart belongs to design C's default order; a search or a sort shows a plain grid.
+    val featured = if (featured) FleetViewModel.featured(state) else null
     val others = systems.filter { it.id != featured?.id }
     Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         var rest = others

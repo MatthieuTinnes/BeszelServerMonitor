@@ -21,6 +21,9 @@ object BentoIcons {
     val Bell = stroke("M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9M10 20a2 2 0 0 0 4 0")
     val Settings = stroke("M4 7h10M18 7h2M4 17h4M12 17h8", circle(16f, 7f, 2f), circle(10f, 17f, 2f))
     val Search = stroke(circle(11f, 11f, 7f), "m20 20-3.5-3.5")
+    val List = stroke("M9 6h11M9 12h11M9 18h11", "M4.5 6h.01M4.5 12h.01M4.5 18h.01", width = 2.2f)
+    val Sort = stroke("M7 4v16M3.5 16.5 7 20l3.5-3.5", "M17 20V4M13.5 7.5 17 4l3.5 3.5")
+    val Columns = stroke(rect(3f, 4f, 18f, 16f), "M9 4v16M15 4v16")
     val Close = stroke("M6 6l12 12M18 6 6 18")
     val Logout = stroke("M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3", "M10 17l-5-5 5-5M5 12h11")
     val More = ImageVector.Builder("more", 24.dp, 24.dp, 24f, 24f).apply {
