@@ -298,7 +298,13 @@
     <string name="accent_pink">Pink</string>
     <string name="settings_language">Language</string>
     <string name="settings_units">Units</string>
-    <string name="settings_units_value">°C · bytes/s</string>
+    <string name="settings_unit_temperature">Temperature</string>
+    <string name="settings_unit_network">Network</string>
+    <string name="settings_unit_disk">Disk I/O</string>
+    <string name="unit_celsius">Celsius (°C)</string>
+    <string name="unit_fahrenheit">Fahrenheit (°F)</string>
+    <string name="unit_bytes">Bytes (MB/s)</string>
+    <string name="unit_bits">Bits (Mbps)</string>
     <string name="settings_notifications">Notifications</string>
     <string name="settings_notif_title">Background alerts</string>
     <string name="settings_notif_desc">Checks the hub every %1$s while the app is closed. Android may delay checks to save battery.</string>

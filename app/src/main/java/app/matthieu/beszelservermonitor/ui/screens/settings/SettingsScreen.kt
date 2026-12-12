@@ -61,9 +61,12 @@ import app.matthieu.beszelservermonitor.data.BeszelRepository
 import app.matthieu.beszelservermonitor.data.local.Accent
 import app.matthieu.beszelservermonitor.data.local.AppSettings
 import app.matthieu.beszelservermonitor.data.local.NotificationSettings
+import app.matthieu.beszelservermonitor.data.local.RateUnit
 import app.matthieu.beszelservermonitor.data.local.Session
 import app.matthieu.beszelservermonitor.data.local.SessionStore
+import app.matthieu.beszelservermonitor.data.local.TempUnit
 import app.matthieu.beszelservermonitor.data.local.ThemeMode
+import app.matthieu.beszelservermonitor.data.local.UnitPrefs
 import app.matthieu.beszelservermonitor.notify.MonitorScheduler
 import app.matthieu.beszelservermonitor.notify.Notifier
 import app.matthieu.beszelservermonitor.ui.FloatingNavClearance
@@ -184,7 +187,7 @@ fun SettingsScreen(session: Session) {
             }
         }
 
-        // Language and units
+        // Language
         BentoCard(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), radius = 22.dp, padding = PaddingValues(vertical = 6.dp)) {
             val language = Locale.getDefault().getDisplayLanguage(Locale.getDefault()).replaceFirstChar { it.titlecase() }
             SettingRow(
@@ -200,9 +203,11 @@ fun SettingsScreen(session: Session) {
                     null
                 },
             )
-            HorizontalDivider(color = bento.track, modifier = Modifier.padding(horizontal = 16.dp))
-            SettingRow(stringResource(R.string.settings_units), stringResource(R.string.settings_units_value), null)
         }
+
+        // Units
+        Section(stringResource(R.string.settings_units))
+        UnitsCard(settings.units) { scope.launch { vm.store.setUnits(it) } }
 
         // Notifications
         Section(stringResource(R.string.settings_notifications))
@@ -216,6 +221,33 @@ fun SettingsScreen(session: Session) {
             SettingRow(stringResource(R.string.settings_beszel), "github.com/henrygd/beszel") {
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/henrygd/beszel")))
             }
+        }
+    }
+}
+
+@Composable
+private fun UnitsCard(units: UnitPrefs, onChange: (UnitPrefs) -> Unit) {
+    val rates = listOf(RateUnit.BYTES to R.string.unit_bytes, RateUnit.BITS to R.string.unit_bits)
+    BentoCard(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), radius = 22.dp) {
+        UnitChoice(
+            stringResource(R.string.settings_unit_temperature),
+            listOf(TempUnit.CELSIUS to R.string.unit_celsius, TempUnit.FAHRENHEIT to R.string.unit_fahrenheit),
+            units.temperature,
+        ) { onChange(units.copy(temperature = it)) }
+        Spacer(Modifier.height(16.dp))
+        UnitChoice(stringResource(R.string.settings_unit_network), rates, units.network) { onChange(units.copy(network = it)) }
+        Spacer(Modifier.height(16.dp))
+        UnitChoice(stringResource(R.string.settings_unit_disk), rates, units.disk) { onChange(units.copy(disk = it)) }
+    }
+}
+
+@Composable
+private fun <T> UnitChoice(label: String, options: List<Pair<T, Int>>, selected: T, onSelect: (T) -> Unit) {
+    Text(label, style = BentoType.smallStrong, color = LocalBento.current.mute)
+    Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { (value, text) ->
+            Chip(stringResource(text), selected == value, { onSelect(value) }, Modifier.weight(1f))
         }
     }
 }

@@ -316,7 +316,7 @@ private fun DisksTab(state: DisksState, onSmart: (SmartDeviceRecord) -> Unit) {
         SectionTitle(stringResource(R.string.disks_io))
         BentoCard(Modifier.fillMaxWidth(), radius = 22.dp, padding = PaddingValues(16.dp)) {
             Text(
-                stringResource(R.string.tile_disk_sub, Format.rate(stats.diskReadBps), Format.rate(stats.diskWriteBps)),
+                stringResource(R.string.tile_disk_sub, Format.diskRate(stats.diskReadBps), Format.diskRate(stats.diskWriteBps)),
                 style = BentoType.body,
                 color = bento.ink,
             )

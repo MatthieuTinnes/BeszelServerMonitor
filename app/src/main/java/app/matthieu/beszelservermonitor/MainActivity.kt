@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -15,6 +16,7 @@ import app.matthieu.beszelservermonitor.data.SessionState
 import app.matthieu.beszelservermonitor.data.local.AppSettings
 import app.matthieu.beszelservermonitor.notify.Notifier
 import app.matthieu.beszelservermonitor.ui.AppNavigation
+import app.matthieu.beszelservermonitor.ui.Format
 import app.matthieu.beszelservermonitor.ui.components.Loading
 import app.matthieu.beszelservermonitor.ui.screens.login.LoginScreen
 import app.matthieu.beszelservermonitor.ui.theme.BentoTheme
@@ -34,6 +36,7 @@ class MainActivity : ComponentActivity() {
             val session by container.repository.session.collectAsStateWithLifecycle()
             val systemToOpen by openSystem.collectAsStateWithLifecycle()
             LaunchedEffect(Unit) { container.repository.restore() }
+            SideEffect { Format.units = settings.units }
             BentoTheme(settings.theme, settings.accent) {
                 SystemBars()
                 when (val s = session) {

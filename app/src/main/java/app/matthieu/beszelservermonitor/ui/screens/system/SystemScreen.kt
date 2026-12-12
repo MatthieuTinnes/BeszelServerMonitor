@@ -440,15 +440,15 @@ private fun Tiles(state: SystemState, onDisks: (Int) -> Unit) {
             Tile(
                 stringResource(R.string.tile_disk, info.rootDiskName.ifBlank { "/" }),
                 Format.pct(info.diskPct),
-                stats?.let { stringResource(R.string.tile_disk_sub, Format.rate(it.diskReadBps), Format.rate(it.diskWriteBps)) } ?: "",
+                stats?.let { stringResource(R.string.tile_disk_sub, Format.diskRate(it.diskReadBps), Format.diskRate(it.diskWriteBps)) } ?: "",
                 pctTile(info.diskPct, bento, alerted("Disk")),
             ) { onDisks(0) },
         )
         add(
             Tile(
                 stringResource(R.string.tile_network),
-                "↓ " + Format.rate(stats?.netRecvBps ?: 0),
-                "↑ " + Format.rate(stats?.netSentBps ?: 0),
+                "↓ " + Format.netRate(stats?.netRecvBps ?: 0),
+                "↑ " + Format.netRate(stats?.netSentBps ?: 0),
                 if (alerted("Bandwidth")) TileColors(bento.warm, bento.warmFg) else neutral,
                 null,
             ),
