@@ -279,7 +279,7 @@ private fun ContainerCard(c: ContainerRecord, expanded: Boolean, onToggle: () ->
                 listOfNotNull(
                     stringResource(R.string.container_cpu, Format.pct(c.cpu)),
                     stringResource(R.string.container_ram, Format.megabytes(c.memory)),
-                    c.net.takeIf { it > 0 }?.let { "⇅ " + Format.rate((it * 1024 * 1024).toLong()) },
+                    c.net.takeIf { it > 0 }?.let { "⇅ " + Format.netRate((it * 1024 * 1024).toLong()) },
                     c.status.ifBlank { null },
                 ).joinToString(" · "),
                 style = BentoType.small,

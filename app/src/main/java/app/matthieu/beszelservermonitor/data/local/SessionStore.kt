@@ -40,6 +40,19 @@ data class AppSettings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val accent: Accent = Accent.ORANGE,
     val notifications: NotificationSettings = NotificationSettings(),
+    val units: UnitPrefs = UnitPrefs(),
+)
+
+enum class TempUnit { CELSIUS, FAHRENHEIT }
+
+/** Rates in bytes (KB/s, binary) or bits (Kbps, decimal), like the web UI's unit settings. */
+enum class RateUnit { BYTES, BITS }
+
+/** Display units, kept on the device. Values from the hub stay in °C and bytes. */
+data class UnitPrefs(
+    val temperature: TempUnit = TempUnit.CELSIUS,
+    val network: RateUnit = RateUnit.BYTES,
+    val disk: RateUnit = RateUnit.BYTES,
 )
 
 /** How the fleet is shown: Bento tiles or a table with chosen columns. */
@@ -103,6 +116,11 @@ class SessionStore(private val context: Context) {
                 alerts = prefs[NOTIF_ALERTS] ?: true,
                 resolved = prefs[NOTIF_RESOLVED] ?: true,
             ),
+            units = UnitPrefs(
+                temperature = prefs[UNIT_TEMP]?.let { runCatching { TempUnit.valueOf(it) }.getOrNull() } ?: TempUnit.CELSIUS,
+                network = prefs[UNIT_NET]?.let { runCatching { RateUnit.valueOf(it) }.getOrNull() } ?: RateUnit.BYTES,
+                disk = prefs[UNIT_DISK]?.let { runCatching { RateUnit.valueOf(it) }.getOrNull() } ?: RateUnit.BYTES,
+            ),
         )
     }
 
@@ -163,6 +181,14 @@ class SessionStore(private val context: Context) {
 
     suspend fun setAccent(accent: Accent) {
         context.dataStore.edit { it[ACCENT] = accent.name }
+    }
+
+    suspend fun setUnits(value: UnitPrefs) {
+        context.dataStore.edit {
+            it[UNIT_TEMP] = value.temperature.name
+            it[UNIT_NET] = value.network.name
+            it[UNIT_DISK] = value.disk.name
+        }
     }
 
     suspend fun setNotifications(value: NotificationSettings) {
@@ -239,6 +265,9 @@ class SessionStore(private val context: Context) {
         val NOTIF_DOWN = booleanPreferencesKey("notif_down")
         val NOTIF_ALERTS = booleanPreferencesKey("notif_alerts")
         val NOTIF_RESOLVED = booleanPreferencesKey("notif_resolved")
+        val UNIT_TEMP = stringPreferencesKey("unit_temp")
+        val UNIT_NET = stringPreferencesKey("unit_net")
+        val UNIT_DISK = stringPreferencesKey("unit_disk")
         val FLEET_VIEW = stringPreferencesKey("fleet_view")
         val FLEET_SORT = stringPreferencesKey("fleet_sort")
         val FLEET_DESC = booleanPreferencesKey("fleet_desc")

@@ -188,7 +188,7 @@ private fun cell(system: SystemRecord, column: FleetColumn, bento: BentoColors):
     }
     return when (column) {
         FleetColumn.CPU, FleetColumn.MEMORY, FleetColumn.DISK, FleetColumn.GPU -> pct()
-        FleetColumn.NETWORK -> Format.rate(value.toLong()) to bento.ink
+        FleetColumn.NETWORK -> Format.netRate(value.toLong()) to bento.ink
         FleetColumn.LOAD -> Format.decimal(value, 2) to bento.ink
         FleetColumn.TEMPERATURE -> Format.temp(value) to bento.ink
         FleetColumn.UPTIME -> Format.uptime(value.toLong()) to bento.ink

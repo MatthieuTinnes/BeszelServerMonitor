@@ -21,12 +21,13 @@ enum class ChartKind {
 }
 
 enum class ChartUnit {
-    PERCENT, BYTES, RATE, CELSIUS, LOAD, WATTS;
+    PERCENT, BYTES, NET_RATE, DISK_RATE, CELSIUS, LOAD, WATTS;
 
     fun format(value: Double): String = when (this) {
         PERCENT -> Format.pct(value)
         BYTES -> Format.bytes(value)
-        RATE -> Format.rate(value.toLong())
+        NET_RATE -> Format.netRate(value.toLong())
+        DISK_RATE -> Format.diskRate(value.toLong())
         CELSIUS -> Format.temp(value)
         LOAD -> Format.decimal(value, 2)
         WATTS -> Format.decimal(value, if (value < 10) 1 else 0) + " W"
@@ -174,7 +175,7 @@ object ChartSeries {
                 line(R.string.line_read, "read") { if (peaks) it.diskReadPeakBps else it.diskReadBps },
                 line(R.string.line_write, "write") { if (peaks) it.diskWritePeakBps else it.diskWriteBps },
             ),
-            ChartUnit.RATE, null, Headline.SUM,
+            ChartUnit.DISK_RATE, null, Headline.SUM,
         )
         pages += page(
             "network", ChartKind.NETWORK,
@@ -182,7 +183,7 @@ object ChartSeries {
                 line(R.string.line_in, "in") { if (peaks) it.netRecvPeakBps else it.netRecvBps },
                 line(R.string.line_out, "out") { if (peaks) it.netSentPeakBps else it.netSentBps },
             ),
-            ChartUnit.RATE, null, Headline.SUM,
+            ChartUnit.NET_RATE, null, Headline.SUM,
         )
 
         if (containers.any { it != null }) {
@@ -197,7 +198,7 @@ object ChartSeries {
             )
             val net = perContainer { it.netBps }
             if (net.any { l -> l.points.any { (it ?: 0f) > 0f } }) {
-                pages += entities("docker-network", ChartKind.DOCKER_NETWORK, net, ChartUnit.RATE, null, Headline.SUM, DOCKER_SHOWN)
+                pages += entities("docker-network", ChartKind.DOCKER_NETWORK, net, ChartUnit.NET_RATE, null, Headline.SUM, DOCKER_SHOWN)
             }
         }
 
@@ -256,7 +257,7 @@ object ChartSeries {
                         line(R.string.line_read, "read") { s -> s.extraFs[name]?.let { if (peaks) it.readPeakBps else it.readBps } },
                         line(R.string.line_write, "write") { s -> s.extraFs[name]?.let { if (peaks) it.writePeakBps else it.writeBps } },
                     ),
-                    ChartUnit.RATE, null, Headline.SUM, name = name,
+                    ChartUnit.DISK_RATE, null, Headline.SUM, name = name,
                 )
             }
         }

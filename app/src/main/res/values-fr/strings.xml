@@ -297,7 +297,13 @@
     <string name="accent_pink">Rose</string>
     <string name="settings_language">Langue</string>
     <string name="settings_units">Unités</string>
-    <string name="settings_units_value">°C · octets/s</string>
+    <string name="settings_unit_temperature">Température</string>
+    <string name="settings_unit_network">Réseau</string>
+    <string name="settings_unit_disk">E/S disque</string>
+    <string name="unit_celsius">Celsius (°C)</string>
+    <string name="unit_fahrenheit">Fahrenheit (°F)</string>
+    <string name="unit_bytes">Octets (MB/s)</string>
+    <string name="unit_bits">Bits (Mbps)</string>
     <string name="settings_notifications">Notifications</string>
     <string name="settings_notif_title">Alertes en arrière-plan</string>
     <string name="settings_notif_desc">Vérifie le hub toutes les %1$s quand l’appli est fermée. Android peut retarder les vérifications pour économiser la batterie.</string>

@@ -1,5 +1,11 @@
 package app.matthieu.beszelservermonitor.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.matthieu.beszelservermonitor.data.local.RateUnit
+import app.matthieu.beszelservermonitor.data.local.TempUnit
+import app.matthieu.beszelservermonitor.data.local.UnitPrefs
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
@@ -15,12 +21,21 @@ object Format {
 
     private val locale: Locale get() = Locale.getDefault()
 
+    /**
+     * The user's display units, set by MainActivity from the settings. Snapshot state,
+     * so composables that formatted a value recompose when the user changes a unit.
+     */
+    var units by mutableStateOf(UnitPrefs())
+
     fun pct(value: Double): String = "${value.roundToInt()} %".let { if (isEnglish()) it.replace(" %", "%") else it }
 
     /** A unit symbol in the device language; "d" (days) becomes "j" in French. */
     fun unit(symbol: String): String = if (symbol == "d" && isFrench()) "j" else symbol
 
-    fun temp(celsius: Double): String = "${celsius.roundToInt()} °C"
+    fun temp(celsius: Double): String = when (units.temperature) {
+        TempUnit.CELSIUS -> "${celsius.roundToInt()} °C"
+        TempUnit.FAHRENHEIT -> "${(celsius * 9 / 5 + 32).roundToInt()} °F"
+    }
 
     fun decimal(value: Double, digits: Int = 1): String = String.format(locale, "%.${digits}f", value)
 
@@ -38,7 +53,28 @@ object Format {
 
     fun bytes(bytes: Long): String = bytes(bytes.toDouble())
 
-    fun rate(bytesPerSec: Long): String = bytes(bytesPerSec) + "/s"
+    fun rate(bytesPerSec: Long, unit: RateUnit = RateUnit.BYTES): String = when (unit) {
+        RateUnit.BYTES -> bytes(bytesPerSec) + "/s"
+        RateUnit.BITS -> bits(bytesPerSec * 8.0)
+    }
+
+    /** Network throughput in the user's unit. */
+    fun netRate(bytesPerSec: Long): String = rate(bytesPerSec, units.network)
+
+    /** Disk read/write throughput in the user's unit. */
+    fun diskRate(bytesPerSec: Long): String = rate(bytesPerSec, units.disk)
+
+    /** 1 500 000 bits/s → "1.5 Mbps"; decimal units like the web UI. */
+    private fun bits(bitsPerSec: Double): String {
+        val units = listOf("bps", "Kbps", "Mbps", "Gbps", "Tbps")
+        var v = abs(bitsPerSec)
+        var i = 0
+        while (v >= 1000 && i < units.lastIndex) {
+            v /= 1000; i++
+        }
+        val digits = if (i == 0 || v >= 100) 0 else 1
+        return "${decimal(if (bitsPerSec < 0) -v else v, digits)} ${units[i]}"
+    }
 
     fun megabytes(mb: Double): String = bytes(mb * 1024 * 1024)
 
