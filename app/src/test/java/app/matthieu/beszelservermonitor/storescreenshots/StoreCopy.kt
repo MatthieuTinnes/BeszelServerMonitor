@@ -38,12 +38,12 @@ val FrenchCopy = StoreCopy(
     ),
     containers = FeatureCopy(
         eyebrow = "03 · Conteneurs",
-        headline = Headline("Chaque conteneur,\n", "sous les yeux."),
+        headline = Headline("Chaque conteneur,\n", "visible."),
         subtitle = "Docker et Podman : CPU, mémoire, santé et journaux.",
     ),
     disks = FeatureCopy(
         eyebrow = "04 · Disques",
-        headline = Headline("Repérez le disque fatigué\n", "avant la panne."),
+        headline = Headline("Le disque fatigué,\n", "repéré à temps."),
         subtitle = "Santé S.M.A.R.T. et services systemd, machine par machine.",
     ),
     alerts = FeatureCopy(
@@ -61,8 +61,8 @@ val FrenchCopy = StoreCopy(
         facts = listOf(
             Fact("0", "pub ou traqueur"),
             Fact("GPLv3", "libre et open source"),
-            Fact("2", "langues, français et anglais"),
-            Fact("4", "couleurs d’accent, en clair et en sombre"),
+            Fact("2", "permissions : Internet et notifications"),
+            Fact("1", "seul serveur contacté : votre hub"),
         ),
         footer = "Gratuit · Open source · Android 8+",
     ),
@@ -108,8 +108,8 @@ val EnglishCopy = StoreCopy(
         facts = listOf(
             Fact("0", "ads or trackers"),
             Fact("GPLv3", "free and open source"),
-            Fact("2", "languages, English and French"),
-            Fact("4", "accent colours, in light and dark"),
+            Fact("2", "permissions: internet and notifications"),
+            Fact("1", "server contacted: your own hub"),
         ),
         footer = "Free · Open source · Android 8+",
     ),
