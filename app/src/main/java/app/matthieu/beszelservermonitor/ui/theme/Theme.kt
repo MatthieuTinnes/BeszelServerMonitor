@@ -9,6 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -51,8 +52,40 @@ data class BentoColors(
     val warn: Color = Color(0xFFF2B04C),
     val down: Color = Color(0xFFF26B5B),
     val idle: Color = Color(0xFF8B93A1),
-    val chart2: Color = Color(0xFF7DD3FC),
+    /** Chart panels: white in the light theme, the dark hero surface in the dark one. */
+    val chart: ChartColors,
 )
+
+/** Colours of chart panels, which follow the theme (unlike the dark hero cards). */
+@Immutable
+data class ChartColors(
+    val bg: Color,
+    val line: Color,
+    val grid: Color,
+    val ink: Color,
+    val mute: Color,
+    /** Selected range and outlined buttons. */
+    val chip: Color,
+    /** The accent, darkened on light panels so even the lime and sky accents stay visible. */
+    val accent: Color,
+    /** Second and third lines of fixed (non-pickable) charts. */
+    val second: Color,
+    val third: Color,
+    /** The vertical line marking the point read by sliding on a chart. */
+    val mark: Color,
+)
+
+/**
+ * A deeper step of [accent] that keeps at least 3:1 on white: the accents are pale, made
+ * for dark surfaces (lime or sky lines would vanish on a white chart).
+ */
+private fun onLightAccent(accent: Color): Color = when (accent) {
+    Color(Accent.ORANGE.argb) -> Color(0xFFE2551A)
+    Color(Accent.SKY.argb) -> Color(0xFF0284C7)
+    Color(Accent.LIME.argb) -> Color(0xFF4D7C0F)
+    Color(Accent.PINK.argb) -> Color(0xFFDB2777)
+    else -> lerp(accent, Color.Black, 0.35f)
+}
 
 fun lightBento(accent: Color) = BentoColors(
     isDark = false,
@@ -62,6 +95,12 @@ fun lightBento(accent: Color) = BentoColors(
     navMute = Color(0xFFC4CAD4), calm = Color(0xFFCDEBD8), calmFg = Color(0xFF14532D), warm = Color(0xFFFFE2B8),
     warmFg = Color(0xFF5A3200), warmStroke = Color(0xFFB45309), hot = Color(0xFFFFE4DF), hotFg = Color(0xFF9A2A1C),
     hotLine = Color(0xFFE5806F), accent = accent,
+    chart = ChartColors(
+        bg = Color(0xFFFFFFFF), line = Color(0xFFDADDE2), grid = Color(0xFFECEDEF),
+        ink = Color(0xFF101418), mute = Color(0xFF4B5260), chip = Color(0xFFECEDEF),
+        accent = onLightAccent(accent), second = Color(0xFF0369A1), third = Color(0xFF6B7280),
+        mark = Color(0xFF101418).copy(alpha = 0.45f),
+    ),
 )
 
 fun darkBento(accent: Color) = BentoColors(
@@ -72,6 +111,12 @@ fun darkBento(accent: Color) = BentoColors(
     navMute = Color(0xFFAEB5C1), calm = Color(0xFF14301F), calmFg = Color(0xFF86EFAC), warm = Color(0xFF3A2A0E),
     warmFg = Color(0xFFFCD34D), warmStroke = Color(0xFFFBBF24), hot = Color(0xFF3B1A16), hotFg = Color(0xFFFCA5A5),
     hotLine = Color(0xFF9A3B30), accent = accent,
+    chart = ChartColors(
+        bg = Color(0xFF1A1E25), line = Color(0xFF2B313B), grid = Color(0xFF2B313B),
+        ink = Color(0xFFFFFFFF), mute = Color(0xFFAEB5C1), chip = Color(0xFF2B313B),
+        accent = accent, second = Color(0xFF7DD3FC), third = Color(0xFFC4CAD4),
+        mark = Color.White.copy(alpha = 0.55f),
+    ),
 )
 
 val LocalBento = staticCompositionLocalOf { lightBento(Color(Accent.ORANGE.argb)) }

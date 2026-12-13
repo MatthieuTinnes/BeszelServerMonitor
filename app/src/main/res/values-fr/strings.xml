@@ -113,7 +113,7 @@
     <string name="chart_temperature">Températures</string>
     <string name="chart_gpu">GPU</string>
     <string name="chart_no_data">Aucune donnée sur cette période</string>
-    <string name="chart_pager_a11y">Graphique %1$d sur %2$d, glisser pour la suite</string>
+    <string name="chart_details">Détails</string>
     <string name="chart_swap">Swap</string>
     <string name="chart_docker_cpu">Conteneurs · CPU</string>
     <string name="chart_docker_memory">Conteneurs · mémoire</string>
@@ -150,6 +150,7 @@
     <string name="range_24h">24 h</string>
     <string name="range_1w">1 sem</string>
     <string name="range_30d">30 j</string>
+    <string name="tile_cpu">CPU</string>
     <string name="tile_memory">Mémoire</string>
     <string name="tile_memory_alert">Mémoire · alerte</string>
     <string name="tile_memory_sub">%1$s / %2$s · swap %3$s</string>

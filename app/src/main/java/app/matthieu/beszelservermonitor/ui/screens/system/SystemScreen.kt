@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,12 +15,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -66,8 +68,8 @@ import app.matthieu.beszelservermonitor.ui.components.BentoCard
 import app.matthieu.beszelservermonitor.ui.components.BentoIcons
 import app.matthieu.beszelservermonitor.ui.components.DetailHeader
 import app.matthieu.beszelservermonitor.ui.components.ErrorCard
-import app.matthieu.beszelservermonitor.ui.components.LineChart
 import app.matthieu.beszelservermonitor.ui.components.Loading
+import app.matthieu.beszelservermonitor.ui.components.Sparkline
 import app.matthieu.beszelservermonitor.ui.components.SquareIconButton
 import app.matthieu.beszelservermonitor.ui.components.UsageBar
 import app.matthieu.beszelservermonitor.ui.pctTile
@@ -220,30 +222,54 @@ fun SystemScreen(systemId: String, onBack: () -> Unit, onDisks: (Int) -> Unit, o
     val bento = LocalBento.current
     var showInfo by rememberSaveable { mutableStateOf(false) }
     var openChart by rememberSaveable { mutableStateOf<String?>(null) }
+    // The chart shown on top, picked from the tiles; the first chart until the user picks.
+    var selectedKey by rememberSaveable { mutableStateOf<String?>(null) }
     WhileVisible(vm) { vm.observe() }
 
     val system = state.system
+    val selected = state.charts.firstOrNull { it.key == selectedKey } ?: state.charts.firstOrNull()
     PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = { vm.refresh(pull = true) }, modifier = Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp)) {
-            DetailHeader(
-                title = system?.name ?: "",
-                subtitle = system?.let { hostLine(it, state.details) },
-                onBack = onBack,
-                trailing = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SquareIconButton(BentoIcons.Bell, stringResource(R.string.alert_editor_open), { vm.editor.open(systemId) })
-                        SquareIconButton(BentoIcons.More, stringResource(R.string.system_info), { showInfo = true })
-                    }
-                },
-            )
-            when {
-                state.loading -> Box(Modifier.height(400.dp)) { Loading() }
-                state.error != null && system == null -> ErrorCard(state.error, { vm.refresh() }, Modifier.padding(16.dp))
-                system != null -> {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            // Tall enough: the chart stays on top and only the tiles scroll under it.
+            // Landscape and small windows scroll everything, so the tiles keep some room.
+            val pinned = maxHeight >= 640.dp
+            Column(Modifier.fillMaxSize().then(if (pinned) Modifier else Modifier.verticalScroll(rememberScrollState()))) {
+                DetailHeader(
+                    title = system?.name ?: "",
+                    subtitle = system?.let { hostLine(it, state.details) },
+                    onBack = onBack,
+                    trailing = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SquareIconButton(BentoIcons.Bell, stringResource(R.string.alert_editor_open), { vm.editor.open(systemId) })
+                            SquareIconButton(BentoIcons.More, stringResource(R.string.system_info), { showInfo = true })
+                        }
+                    },
+                )
+                if (system != null && !state.loading) {
                     if (system.status != SystemStatus.UP) StatusBanner(system)
-                    Charts(state, vm::setRange, vm::setPeaks) { openChart = it }
-                    Tiles(state, onDisks)
-                    if (state.containers.isNotEmpty()) DockerCard(state.containers, system.info.podman || state.details?.podman == true, onContainers)
+                    Charts(
+                        state = state,
+                        chart = selected,
+                        onRange = vm::setRange,
+                        onPeaks = vm::setPeaks,
+                        onOpen = { openChart = it },
+                        onDetails = selected?.let { detailsOf(it.kind, onDisks, onContainers) },
+                    )
+                }
+                Column(
+                    Modifier
+                        .then(if (pinned) Modifier.weight(1f).verticalScroll(rememberScrollState()) else Modifier)
+                        .navigationBarsPadding()
+                        .padding(bottom = 24.dp),
+                ) {
+                    when {
+                        state.loading -> Box(Modifier.height(400.dp)) { Loading() }
+                        state.error != null && system == null -> ErrorCard(state.error, { vm.refresh() }, Modifier.padding(16.dp))
+                        system != null -> {
+                            Tiles(state, selected?.key, { selectedKey = it }, onDisks)
+                            if (state.containers.isNotEmpty()) DockerCard(state.containers, system.info.podman || state.details?.podman == true, onContainers)
+                        }
+                    }
                 }
             }
         }
@@ -299,103 +325,109 @@ private fun StatusBanner(system: SystemRecord) {
 /** Charts whose values change with "Max 1 min". */
 private val PEAK_KINDS = setOf(ChartKind.CPU, ChartKind.DISK_IO, ChartKind.NETWORK, ChartKind.EXTRA_DISK_IO)
 
-/** Past this many pages the indicator shows "3 / 17" instead of dots. */
-private const val MAX_DOTS = 12
+/** The screen that details what [kind] charts, if any: disks, sensors or containers. */
+private fun detailsOf(kind: ChartKind, onDisks: (Int) -> Unit, onContainers: () -> Unit): (() -> Unit)? = when (kind) {
+    ChartKind.DISK, ChartKind.DISK_IO, ChartKind.EXTRA_DISK, ChartKind.EXTRA_DISK_IO -> { { onDisks(0) } }
+    ChartKind.TEMPERATURE -> { { onDisks(2) } }
+    ChartKind.DOCKER_CPU, ChartKind.DOCKER_MEMORY, ChartKind.DOCKER_NETWORK -> onContainers
+    else -> null
+}
 
+/** The chart picked from the tiles, with the range picker; [onDetails] opens its own screen. */
 @Composable
-private fun Charts(state: SystemState, onRange: (ChartRange) -> Unit, onPeaks: (Boolean) -> Unit, onOpen: (String) -> Unit) {
+private fun Charts(
+    state: SystemState,
+    chart: ChartData?,
+    onRange: (ChartRange) -> Unit,
+    onPeaks: (Boolean) -> Unit,
+    onOpen: (String) -> Unit,
+    onDetails: (() -> Unit)?,
+) {
     val bento = LocalBento.current
-    val pager = rememberPagerState { state.charts.size.coerceAtLeast(1) }
     Column(
         Modifier
             .padding(start = 16.dp, end = 16.dp, top = 12.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
-            .background(bento.hero)
-            .border(1.dp, bento.heroLine, RoundedCornerShape(24.dp))
-            .padding(vertical = 16.dp),
+            .background(bento.chart.bg)
+            .border(1.dp, bento.chart.line, RoundedCornerShape(24.dp))
+            .padding(top = 16.dp, bottom = 12.dp),
     ) {
-        Box(Modifier.fillMaxWidth().height(126.dp)) {
+        Box(Modifier.fillMaxWidth().height(144.dp)) {
             when {
-                state.chartsLoading -> Loading()
-                state.charts.isEmpty() -> Text(
+                state.chartsLoading -> Loading(color = bento.chart.ink)
+                chart == null -> Text(
                     stringResource(R.string.chart_no_data),
                     style = BentoType.small,
-                    color = bento.heroMute,
+                    color = bento.chart.mute,
                     modifier = Modifier.align(Alignment.Center),
                 )
-                else -> HorizontalPager(pager, Modifier.fillMaxSize(), key = { state.charts.getOrNull(it)?.key ?: it }) { page ->
-                    state.charts.getOrNull(page)?.let { chart ->
-                        ChartPage(chart, state.picks[chart.key]) { onOpen(chart.key) }
-                    }
-                }
-            }
-        }
-        if (state.charts.size > 1) {
-            Spacer(Modifier.height(10.dp))
-            val description = stringResource(R.string.chart_pager_a11y, pager.currentPage + 1, state.charts.size)
-            Row(
-                Modifier.fillMaxWidth().semantics { contentDescription = description },
-                horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (state.charts.size > MAX_DOTS) {
-                    Text("${pager.currentPage + 1} / ${state.charts.size}", style = BentoType.smallStrong, color = bento.heroMute)
-                } else {
-                    repeat(state.charts.size) { i ->
-                        Box(
-                            Modifier
-                                .width(if (i == pager.currentPage) 16.dp else 6.dp)
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(if (i == pager.currentPage) Color.White else Color(0xFF5A6170)),
-                        )
-                    }
-                }
+                else -> ChartPage(chart, state.picks[chart.key], chartHeight = 110.dp) { onOpen(chart.key) }
             }
         }
         Spacer(Modifier.height(10.dp))
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ChartRange.entries.forEach { range ->
-                val selected = range == state.range
-                Box(
-                    Modifier
-                        .height(30.dp)
+        Row(Modifier.fillMaxWidth().padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            RangePicker(state, onRange, onPeaks, Modifier.weight(1f))
+            if (onDetails != null) {
+                Text(
+                    stringResource(R.string.chart_details),
+                    style = BentoType.smallStrong,
+                    color = bento.chart.ink,
+                    maxLines = 1,
+                    modifier = Modifier
                         .clip(RoundedCornerShape(9.dp))
-                        .background(if (selected) Color(0xFF2B313B) else Color.Transparent)
-                        .clickable(role = Role.Tab) { onRange(range) }
-                        .semantics { this.selected = selected }
-                        .padding(horizontal = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(rangeLabel(range), style = BentoType.smallStrong, color = if (selected) Color.White else bento.heroMute)
-                }
+                        .border(1.dp, bento.chart.chip, RoundedCornerShape(9.dp))
+                        .clickable(role = Role.Button, onClick = onDetails)
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                )
             }
-            if (state.range != ChartRange.H1) {
-                Spacer(Modifier.width(8.dp))
-                val description = stringResource(R.string.chart_peaks_a11y)
-                Box(
-                    Modifier
-                        .height(30.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .border(1.dp, if (state.peaks) bento.accent else Color(0xFF2B313B), RoundedCornerShape(9.dp))
-                        .background(if (state.peaks) bento.accent else Color.Transparent)
-                        .toggleable(value = state.peaks, role = Role.Switch, onValueChange = onPeaks)
-                        .semantics { contentDescription = description }
-                        .padding(horizontal = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        stringResource(R.string.chart_peaks),
-                        style = BentoType.smallStrong,
-                        color = if (state.peaks) bento.onAccent else bento.heroMute,
-                        maxLines = 1,
-                    )
-                }
+        }
+    }
+}
+
+@Composable
+private fun RangePicker(state: SystemState, onRange: (ChartRange) -> Unit, onPeaks: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    val bento = LocalBento.current
+    Row(
+        modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ChartRange.entries.forEach { range ->
+            val selected = range == state.range
+            Box(
+                Modifier
+                    .height(30.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(if (selected) bento.chart.chip else Color.Transparent)
+                    .clickable(role = Role.Tab) { onRange(range) }
+                    .semantics { this.selected = selected }
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(rangeLabel(range), style = BentoType.smallStrong, color = if (selected) bento.chart.ink else bento.chart.mute)
+            }
+        }
+        if (state.range != ChartRange.H1) {
+            Spacer(Modifier.width(8.dp))
+            val description = stringResource(R.string.chart_peaks_a11y)
+            Box(
+                Modifier
+                    .height(30.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .border(1.dp, if (state.peaks) bento.accent else bento.chart.chip, RoundedCornerShape(9.dp))
+                    .background(if (state.peaks) bento.accent else Color.Transparent)
+                    .toggleable(value = state.peaks, role = Role.Switch, onValueChange = onPeaks)
+                    .semantics { contentDescription = description }
+                    .padding(horizontal = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    stringResource(R.string.chart_peaks),
+                    style = BentoType.smallStrong,
+                    color = if (state.peaks) bento.onAccent else bento.chart.mute,
+                    maxLines = 1,
+                )
             }
         }
     }
@@ -412,18 +444,39 @@ private fun rangeLabel(range: ChartRange) = stringResource(
     },
 )
 
-private data class Tile(val label: String, val big: String, val sub: String, val colors: TileColors, val onClick: (() -> Unit)?)
+/**
+ * A tile under the chart. [chartKey] names the chart it shows on top when tapped, and its
+ * sparkline; a tile without one (S.M.A.R.T., services) opens its screen with [onClick].
+ */
+private data class Tile(
+    val label: String,
+    val big: String,
+    val sub: String,
+    val colors: TileColors,
+    val chartKey: String? = null,
+    val onClick: (() -> Unit)? = null,
+)
 
 @Composable
-private fun Tiles(state: SystemState, onDisks: (Int) -> Unit) {
+private fun Tiles(state: SystemState, selectedKey: String?, onSelect: (String) -> Unit, onDisks: (Int) -> Unit) {
     val bento = LocalBento.current
     val system = state.system ?: return
     val info = system.info
     val stats = state.latest?.stats
     val neutral = TileColors(bento.surf, bento.mute)
+    val warm = TileColors(bento.warm, bento.warmFg)
     val alerted = { name: String -> state.alerts.any { it.name == name && it.triggered } }
 
-    val tiles = buildList {
+    val main = buildList {
+        add(
+            Tile(
+                stringResource(R.string.tile_cpu),
+                Format.pct(info.cpu),
+                info.cores.takeIf { it > 0 }?.let { stringResource(R.string.system_cores, it) } ?: "",
+                pctTile(info.cpu, bento, alerted("CPU")),
+                chartKey = "cpu",
+            ),
+        )
         val memAlert = alerted("Memory")
         add(
             Tile(
@@ -433,7 +486,7 @@ private fun Tiles(state: SystemState, onDisks: (Int) -> Unit) {
                     stringResource(R.string.tile_memory_sub, Format.bytes(it.memUsedBytes), Format.bytes(it.memTotalBytes), Format.bytes(it.swapUsedBytes))
                 } ?: "",
                 pctTile(info.memPct, bento, memAlert),
-                null,
+                chartKey = "memory",
             ),
         )
         add(
@@ -442,15 +495,16 @@ private fun Tiles(state: SystemState, onDisks: (Int) -> Unit) {
                 Format.pct(info.diskPct),
                 stats?.let { stringResource(R.string.tile_disk_sub, Format.diskRate(it.diskReadBps), Format.diskRate(it.diskWriteBps)) } ?: "",
                 pctTile(info.diskPct, bento, alerted("Disk")),
-            ) { onDisks(0) },
+                chartKey = "disk",
+            ),
         )
         add(
             Tile(
                 stringResource(R.string.tile_network),
                 "↓ " + Format.netRate(stats?.netRecvBps ?: 0),
                 "↑ " + Format.netRate(stats?.netSentBps ?: 0),
-                if (alerted("Bandwidth")) TileColors(bento.warm, bento.warmFg) else neutral,
-                null,
+                if (alerted("Bandwidth")) warm else neutral,
+                chartKey = "network",
             ),
         )
         val temp = stats?.maxTemperature ?: info.dashboardTemp.takeIf { it > 0 }
@@ -461,8 +515,9 @@ private fun Tiles(state: SystemState, onDisks: (Int) -> Unit) {
                     stringResource(R.string.tile_temperatures),
                     Format.temp(temp),
                     fans?.let { stringResource(R.string.tile_fan, it) } ?: stringResource(R.string.tile_sensors, stats?.temperatures?.size ?: 0),
-                    if (alerted("Temperature")) TileColors(bento.warm, bento.warmFg) else neutral,
-                ) { onDisks(2) },
+                    if (alerted("Temperature")) warm else neutral,
+                    chartKey = "temperature",
+                ),
             )
         }
         if (info.loadAvg.isNotEmpty()) {
@@ -471,14 +526,26 @@ private fun Tiles(state: SystemState, onDisks: (Int) -> Unit) {
                     stringResource(R.string.tile_load),
                     Format.decimal(info.loadAvg.first(), 2),
                     info.loadAvg.drop(1).joinToString(" · ") { Format.decimal(it, 2) },
-                    if (alerted("LoadAvg1") || alerted("LoadAvg5") || alerted("LoadAvg15")) TileColors(bento.warm, bento.warmFg) else neutral,
-                    null,
+                    if (alerted("LoadAvg1") || alerted("LoadAvg5") || alerted("LoadAvg15")) warm else neutral,
+                    chartKey = "load",
                 ),
             )
         }
         if (info.gpuPct > 0) {
-            add(Tile(stringResource(R.string.tile_gpu), Format.pct(info.gpuPct), "", pctTile(info.gpuPct, bento, alerted("GPU")), null))
+            add(Tile(stringResource(R.string.tile_gpu), Format.pct(info.gpuPct), "", pctTile(info.gpuPct, bento, alerted("GPU")), chartKey = "gpu"))
         }
+        val battery = info.battery.getOrNull(0)
+        if (battery != null && battery > 0) {
+            add(Tile(stringResource(R.string.tile_battery), "$battery %", "", pctTile(100.0 - battery, bento, alerted("Battery")), chartKey = "battery"))
+        }
+    }
+    // Every chart stays reachable: those without a tile of their own (swap, I/O, containers,
+    // other disks, GPU power and VRAM) get one with their latest value.
+    val covered = main.mapNotNull { it.chartKey }.toSet()
+    val extra = state.charts.filter { it.key !in covered }.map { chart ->
+        Tile(chartTitle(chart), chart.headline(), "", neutral, chartKey = chart.key)
+    }
+    val status = buildList {
         if (state.smart.isNotEmpty()) {
             val failing = state.smart.count { !it.healthy }
             add(
@@ -487,7 +554,8 @@ private fun Tiles(state: SystemState, onDisks: (Int) -> Unit) {
                     if (failing == 0) stringResource(R.string.tile_smart_ok, state.smart.size) else stringResource(R.string.tile_smart_failing, failing),
                     state.smart.joinToString(" · ") { it.name.removePrefix("/dev/") },
                     if (failing == 0) TileColors(bento.calm, bento.calmFg) else TileColors(bento.hot, bento.hotFg),
-                ) { onDisks(0) },
+                    onClick = { onDisks(0) },
+                ),
             )
         }
         val failed = state.services.filter { it.state == ServiceState.FAILED }
@@ -499,35 +567,66 @@ private fun Tiles(state: SystemState, onDisks: (Int) -> Unit) {
                     if (count == 0) stringResource(R.string.tile_services_ok) else stringResource(R.string.tile_services_failed, count),
                     if (failed.isNotEmpty()) failed.joinToString(" · ") { it.name } else stringResource(R.string.tile_services_total, state.services.size.takeIf { it > 0 } ?: info.totalServices),
                     if (count == 0) TileColors(bento.calm, bento.calmFg) else TileColors(bento.hot, bento.hotFg),
-                ) { onDisks(1) },
+                    onClick = { onDisks(1) },
+                ),
             )
-        }
-        val battery = info.battery.getOrNull(0)
-        if (battery != null && battery > 0) {
-            add(Tile(stringResource(R.string.tile_battery), "$battery %", "", pctTile(100.0 - battery, bento, alerted("Battery")), null))
         }
     }
 
-    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        tiles.chunked(2).forEach { row ->
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        (main + extra + status).chunked(2).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { tile ->
-                    BentoCard(
-                        Modifier.weight(1f).height(100.dp),
-                        background = tile.colors.bg,
-                        radius = 22.dp,
-                        padding = PaddingValues(14.dp),
-                        onClick = tile.onClick,
-                    ) {
-                        Text(tile.label, style = BentoType.smallStrong, color = tile.colors.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Spacer(Modifier.weight(1f))
-                        Text(tile.big, style = BentoType.display(24.sp), color = bento.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(tile.sub, style = BentoType.small, color = tile.colors.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+                    val chart = tile.chartKey?.let { key -> state.charts.firstOrNull { it.key == key } }
+                    TileCard(tile, chart, selected = tile.chartKey != null && tile.chartKey == selectedKey, onSelect, Modifier.weight(1f))
                 }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
+    }
+}
+
+@Composable
+private fun TileCard(tile: Tile, chart: ChartData?, selected: Boolean, onSelect: (String) -> Unit, modifier: Modifier) {
+    val bento = LocalBento.current
+    val shape = RoundedCornerShape(22.dp)
+    val action = when {
+        tile.chartKey != null -> Modifier.selectable(selected = selected, role = Role.Tab) { onSelect(tile.chartKey) }
+        tile.onClick != null -> Modifier.clickable(role = Role.Button, onClick = tile.onClick)
+        else -> Modifier
+    }
+    Box(
+        modifier
+            .height(112.dp)
+            .clip(shape)
+            .background(tile.colors.bg)
+            .then(action),
+    ) {
+        // Each metric keeps its own colour (curve, dot, outline), the same as its line on top.
+        val hue = chart?.let { metricColor(it.kind) }
+        if (chart != null && hue != null) {
+            Sparkline(
+                points = chart.trend(),
+                color = hue,
+                max = chart.trendMax(),
+                fillAlpha = if (selected) 0.24f else 0.1f,
+                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().height(34.dp),
+            )
+        }
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (hue != null) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(hue))
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(tile.label, style = BentoType.smallStrong, color = tile.colors.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(tile.big, style = BentoType.display(24.sp), color = bento.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (tile.sub.isNotEmpty()) Text(tile.sub, style = BentoType.small, color = tile.colors.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        // Drawn last, so the sparkline's fill never covers the outline.
+        if (selected) Box(Modifier.matchParentSize().border(2.dp, hue ?: bento.chart.accent, shape))
     }
 }
 

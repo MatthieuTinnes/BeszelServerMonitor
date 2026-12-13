@@ -230,6 +230,8 @@ fun LineChart(
     highlight: Int? = null,
     /** Background behind the chart, used to ring the highlight dots. */
     ringColor: Color = Color(0xFF1A1E25),
+    /** Colour of the vertical line at [highlight]. */
+    markColor: Color = Color.White.copy(alpha = 0.55f),
     /**
      * Called while a finger presses or slides on the chart, with its position as a fraction
      * of the width (0 = left edge). The chart then keeps the gesture to itself.
@@ -285,7 +287,7 @@ fun LineChart(
             val count = series.maxOfOrNull { it.size } ?: 0
             if (highlight in 0 until count) {
                 val hx = x(highlight, count)
-                drawLine(Color.White.copy(alpha = 0.55f), Offset(hx, 0f), Offset(hx, size.height), strokeWidth = 1.dp.toPx())
+                drawLine(markColor, Offset(hx, 0f), Offset(hx, size.height), strokeWidth = 1.dp.toPx())
                 series.forEachIndexed { index, points ->
                     val v = points.getOrNull(highlight) ?: return@forEachIndexed
                     drawCircle(ringColor, radius = 6.dp.toPx(), center = Offset(hx, y(v)))
@@ -296,10 +298,44 @@ fun LineChart(
     }
 }
 
+/** Small decorative trend line with a light fill under it, for tiles; breaks at null points. */
 @Composable
-fun Loading(modifier: Modifier = Modifier) {
+fun Sparkline(points: List<Float?>, color: Color, modifier: Modifier = Modifier, max: Float? = null, fillAlpha: Float = 0.12f) {
+    Canvas(modifier) {
+        if (points.size < 2) return@Canvas
+        val top = (max ?: (points.filterNotNull().maxOrNull() ?: 0f) * 1.15f).coerceAtLeast(1e-6f)
+        val pad = 1.5.dp.toPx()
+        fun x(i: Int) = size.width * i / (points.size - 1)
+        fun y(v: Float) = size.height - (v / top).coerceIn(0f, 1f) * (size.height - 2 * pad) - pad
+        // One closed area and one stroke per run of points between gaps.
+        var start = -1
+        fun flush(end: Int) {
+            if (start < 0) return
+            val line = Path()
+            val area = Path()
+            area.moveTo(x(start), size.height)
+            for (i in start..end) {
+                val v = points[i] ?: continue
+                if (i == start) line.moveTo(x(i), y(v)) else line.lineTo(x(i), y(v))
+                area.lineTo(x(i), y(v))
+            }
+            area.lineTo(x(end), size.height)
+            area.close()
+            drawPath(area, color.copy(alpha = fillAlpha))
+            drawPath(line, color, style = Stroke(width = 1.6.dp.toPx(), join = StrokeJoin.Round, cap = StrokeCap.Round))
+            start = -1
+        }
+        points.forEachIndexed { i, v ->
+            if (v == null) flush(i - 1) else if (start < 0) start = i
+        }
+        flush(points.lastIndex)
+    }
+}
+
+@Composable
+fun Loading(modifier: Modifier = Modifier, color: Color = LocalBento.current.ink) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(color = LocalBento.current.ink, strokeWidth = 3.dp, modifier = Modifier.size(32.dp))
+        CircularProgressIndicator(color = color, strokeWidth = 3.dp, modifier = Modifier.size(32.dp))
     }
 }
 
