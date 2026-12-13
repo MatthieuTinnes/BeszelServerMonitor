@@ -113,7 +113,7 @@ fun LoginScreen() {
             }
 
             BentoCard(Modifier.fillMaxWidth(), background = bento.hero) {
-                Text(stringResource(R.string.login_hero_title), style = BentoType.title(17.sp), color = androidx.compose.ui.graphics.Color.White)
+                Text(stringResource(R.string.login_hero_title), style = BentoType.title(17.sp), color = bento.heroInk)
                 Text(stringResource(R.string.login_hero_body), style = BentoType.small, color = bento.heroMute, modifier = Modifier.padding(top = 4.dp))
             }
 
@@ -207,11 +207,11 @@ private fun Field(
         keyboardActions = actions,
         shape = RoundedCornerShape(14.dp),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = bento.ink,
+            focusedBorderColor = bento.focus,
             unfocusedBorderColor = bento.track,
-            focusedLabelColor = bento.ink,
+            focusedLabelColor = bento.focus,
             unfocusedLabelColor = bento.mute,
-            cursorColor = bento.ink,
+            cursorColor = bento.focus,
             focusedTextColor = bento.ink,
             unfocusedTextColor = bento.ink,
         ),

@@ -115,7 +115,7 @@ fun SettingsScreen(session: Session) {
 
         // Hub and account
         BentoCard(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), background = bento.hero, padding = PaddingValues(18.dp)) {
-            Text(vm.hubHost, style = BentoType.title(17.sp), color = Color.White)
+            Text(vm.hubHost, style = BentoType.title(17.sp), color = bento.heroInk)
             Text(
                 listOfNotNull(
                     session.email.ifBlank { null },
@@ -173,7 +173,7 @@ fun SettingsScreen(session: Session) {
                         Modifier
                             .size(44.dp)
                             .clip(CircleShape)
-                            .border(3.dp, if (selected) bento.ink else Color.Transparent, CircleShape)
+                            .border(3.dp, if (selected) bento.focus else Color.Transparent, CircleShape)
                             .padding(5.dp)
                             .clip(CircleShape)
                             .background(Color(accent.argb))

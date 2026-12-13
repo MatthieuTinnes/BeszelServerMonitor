@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -161,6 +162,8 @@ private fun FloatingNav(current: Int, onSelect: (Int) -> Unit, modifier: Modifie
     Row(
         modifier
             .height(64.dp)
+            // The light pill is white like the cards it floats over: a shadow lifts it off them.
+            .shadow(if (bento.isDark) 0.dp else 10.dp, RoundedCornerShape(32.dp))
             .clip(RoundedCornerShape(32.dp))
             .background(bento.nav)
             .border(1.dp, bento.navLine, RoundedCornerShape(32.dp))

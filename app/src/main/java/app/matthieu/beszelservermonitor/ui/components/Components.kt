@@ -222,16 +222,16 @@ fun LineChart(
     colors: List<Color>,
     modifier: Modifier = Modifier,
     max: Float? = null,
-    gridColor: Color = Color(0xFF2B313B),
+    gridColor: Color = LocalBento.current.chart.grid,
     description: String = "",
     /** Draw the first series thicker, as the main value of the chart. */
     emphasizeFirst: Boolean = true,
     /** Point marked by a vertical line and a dot on each series. */
     highlight: Int? = null,
     /** Background behind the chart, used to ring the highlight dots. */
-    ringColor: Color = Color(0xFF1A1E25),
+    ringColor: Color = LocalBento.current.chart.bg,
     /** Colour of the vertical line at [highlight]. */
-    markColor: Color = Color.White.copy(alpha = 0.55f),
+    markColor: Color = LocalBento.current.chart.mark,
     /**
      * Called while a finger presses or slides on the chart, with its position as a fraction
      * of the width (0 = left edge). The chart then keeps the gesture to itself.
@@ -423,14 +423,14 @@ fun TextSheet(title: String, text: String?, loading: Boolean, error: String?, on
                     .border(1.dp, bento.heroLine, RoundedCornerShape(16.dp)),
             ) {
                 when {
-                    loading -> Loading()
-                    error != null -> Text(error, style = BentoType.small, color = Color(0xFFFCA5A5), modifier = Modifier.padding(12.dp))
+                    loading -> Loading(color = bento.heroInk)
+                    error != null -> Text(error, style = BentoType.small, color = bento.hotFg, modifier = Modifier.padding(12.dp))
                     text.isNullOrBlank() -> Text(stringResource(R.string.logs_empty), style = BentoType.small, color = bento.heroMute, modifier = Modifier.padding(12.dp))
                     else -> SelectionContainer {
                         Text(
                             text,
                             style = BentoType.mono,
-                            color = Color(0xFFE8EAED),
+                            color = bento.heroInk,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .verticalScroll(rememberScrollState(Int.MAX_VALUE))
