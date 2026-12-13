@@ -2,7 +2,6 @@ package app.matthieu.beszelservermonitor
 
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -11,6 +10,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.toArgb
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.matthieu.beszelservermonitor.data.SessionState
 import app.matthieu.beszelservermonitor.data.local.AppSettings
@@ -23,7 +23,8 @@ import app.matthieu.beszelservermonitor.ui.theme.BentoTheme
 import app.matthieu.beszelservermonitor.ui.theme.LocalBento
 import kotlinx.coroutines.flow.MutableStateFlow
 
-class MainActivity : ComponentActivity() {
+/** A [FragmentActivity], which the biometric prompt needs to show itself. */
+class MainActivity : FragmentActivity() {
     /** System to open, set when the activity is launched from a notification. */
     private val openSystem = MutableStateFlow<String?>(null)
 
@@ -42,7 +43,7 @@ class MainActivity : ComponentActivity() {
                 when (val s = session) {
                     SessionState.Loading -> Loading()
                     SessionState.LoggedOut -> LoginScreen()
-                    is SessionState.LoggedIn -> AppNavigation(s.session, systemToOpen) { openSystem.value = null }
+                    is SessionState.LoggedIn -> AppNavigation(s.session, systemToOpen, onSystemOpened = { openSystem.value = null })
                 }
             }
         }
