@@ -1,0 +1,29 @@
+Beszel Monitor met votre hub Beszel dans votre téléphone : toutes les machines, courbes, conteneurs, disques et alertes de votre homelab ou de vos serveurs, dans une application Android native.
+
+Connectez-vous à votre propre hub avec votre e-mail et votre mot de passe, en HTTPS ou en HTTP simple sur votre réseau local. L'application ne parle qu'à votre hub : aucun compte chez nous, aucune pub, aucun traqueur.
+
+PARC
+Toutes les machines sur un seul écran, la plus urgente en tête : les machines hors ligne, puis les plus chargées. CPU, mémoire, disque, GPU, réseau, charge, température, durée de fonctionnement et version de l'agent, en tuiles ou en tableau avec les colonnes de votre choix. Recherche, filtres et tri.
+
+DÉTAIL DES MACHINES EN DIRECT
+Courbes du CPU, de la mémoire, du swap, des disques et de leurs entrées-sorties, des systèmes de fichiers supplémentaires, du réseau, de la charge, des températures, du GPU et de la batterie, de la dernière heure à 30 jours, avec les pics. Glissez le long d'une courbe pour lire chaque point. Les mises à jour arrivent en temps réel depuis le hub.
+
+CONTENEURS
+Les conteneurs Docker et Podman de tout le parc ou d'une machine : état, santé, CPU, mémoire et réseau, ainsi que leurs journaux et leur détail.
+
+DISQUES ET SERVICES
+Santé S.M.A.R.T. de chaque disque avec sa table d'attributs complète, services systemd avec leur état et leurs journaux, et tous les capteurs de température.
+
+ALERTES
+Alertes en cours et leur historique. Créez, modifiez et supprimez les règles d'alerte du hub pour une machine ou plusieurs à la fois (Beszel 0.18.7 ou plus récent).
+
+NOTIFICATIONS
+Des vérifications en arrière-plan, à activer, vous préviennent quand une machine tombe, quand une alerte se déclenche et quand elle est résolue.
+
+À VOTRE GOÛT
+Thème clair, sombre ou celui du système, quatre couleurs d'accent, °C ou °F, octets ou bits. Français et anglais.
+
+À SAVOIR
+Beszel Monitor est un client indépendant pour Beszel (https://beszel.dev), un hub léger de supervision de serveurs. Il n'est pas affilié au projet Beszel et a besoin d'un hub Beszel en service pour se connecter.
+
+Logiciel libre et open source, sous licence GNU GPL v3.

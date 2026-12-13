@@ -1,0 +1,198 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version component to increment
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      dry_run:
+        description: Dry run (build only, nothing is pushed or published)
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require main for a real release
+        if: ${{ !inputs.dry_run && github.ref != 'refs/heads/main' }}
+        run: |
+          echo "::error::Releases must be run from main (current ref: ${{ github.ref }}). Use dry_run to test from another branch."
+          exit 1
+
+      - name: Require signing secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          missing=()
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            [ -n "${!name}" ] || missing+=("$name")
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Missing repository secrets: ${missing[*]}. Android refuses to install an unsigned APK."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          validate-wrappers: true
+
+      - name: Compute next version
+        id: version
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          set -euo pipefail
+          current=$(grep -E '^VERSION_NAME=' gradle.properties | cut -d= -f2)
+          bash scripts/bump-version.sh "$current" "$BUMP" >> "$GITHUB_OUTPUT"
+          next=$(grep -E '^VERSION_NAME=' "$GITHUB_OUTPUT" | cut -d= -f2)
+          if git rev-parse -q --verify "refs/tags/v${next}" >/dev/null; then
+            echo "::error::Tag v${next} already exists"
+            exit 1
+          fi
+          echo "Releasing v${next} (was ${current})"
+
+      - name: Generate release notes
+        uses: orhun/git-cliff-action@v4
+        with:
+          config: cliff.toml
+          args: --unreleased --tag v${{ steps.version.outputs.VERSION_NAME }} --strip all -o RELEASE_NOTES.md
+
+      - name: Update version in gradle.properties
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.VERSION_NAME }}
+          VERSION_CODE: ${{ steps.version.outputs.VERSION_CODE }}
+        run: |
+          set -euo pipefail
+          sed -i -E "s/^VERSION_NAME=.*/VERSION_NAME=${VERSION_NAME}/; s/^VERSION_CODE=.*/VERSION_CODE=${VERSION_CODE}/" gradle.properties
+          grep -q "^VERSION_NAME=${VERSION_NAME}$" gradle.properties
+          grep -q "^VERSION_CODE=${VERSION_CODE}$" gradle.properties
+
+      - name: Write fastlane changelog (en-US)
+        env:
+          VERSION_CODE: ${{ steps.version.outputs.VERSION_CODE }}
+        run: |
+          set -euo pipefail
+          mkdir -p fastlane/metadata/android/en-US/changelogs
+          dest="fastlane/metadata/android/en-US/changelogs/${VERSION_CODE}.txt"
+
+          # F-Droid renders this as plain text: drop the markdown heading markers and
+          # blank lines, keeping each group name as a bare label above its bullets.
+          sed -e 's/^### //' -e '/^[[:space:]]*$/d' RELEASE_NOTES.md > "$dest"
+
+          # F-Droid and Play both reject changelogs over 500 characters. Cut at a line
+          # boundary rather than mid-word, and warn instead of failing the release.
+          if [ "$(wc -c < "$dest")" -gt 500 ]; then
+            head -c 500 "$dest" | sed '$d' > "$dest.tmp" && mv "$dest.tmp" "$dest"
+            echo "::warning::changelog truncated to 500 chars for ${VERSION_CODE}; review $dest"
+          fi
+
+      - name: Commit and tag (local only)
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.VERSION_NAME }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add gradle.properties "fastlane/metadata/android/en-US/changelogs/${{ steps.version.outputs.VERSION_CODE }}.txt"
+          git commit -m "build: release v${VERSION_NAME}"
+          git tag -a "v${VERSION_NAME}" -m "v${VERSION_NAME}"
+
+      - name: Unit tests
+        run: ./gradlew :app:testDebugUnitTest
+
+      - name: Build unsigned release APK
+        run: ./gradlew :app:assembleRelease
+
+      - name: Sign APK
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.VERSION_NAME }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          src=app/build/outputs/apk/release/app-release-unsigned.apk
+          if [ ! -f "$src" ]; then
+            echo "::error::Expected APK not found: $src"
+            ls -R app/build/outputs/apk || true
+            exit 1
+          fi
+
+          build_tools="${ANDROID_HOME}/build-tools/$(ls "${ANDROID_HOME}/build-tools" | grep -E '^[0-9.]+$' | sort -V | tail -n 1)"
+          keystore="${RUNNER_TEMP}/release.jks"
+          aligned="${RUNNER_TEMP}/aligned.apk"
+          out="beszel-server-monitor-${VERSION_NAME}.apk"
+          trap 'rm -f "$keystore"' EXIT
+
+          echo "$KEYSTORE_BASE64" | base64 -d > "$keystore"
+          "$build_tools/zipalign" -p -f 4 "$src" "$aligned"
+          "$build_tools/apksigner" sign \
+            --ks "$keystore" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KEYSTORE_PASSWORD \
+            --key-pass env:KEY_PASSWORD \
+            --out "$out" \
+            "$aligned"
+          "$build_tools/apksigner" verify --verbose --print-certs "$out"
+
+      - name: Upload dry run artifacts
+        if: ${{ inputs.dry_run }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: dry-run-v${{ steps.version.outputs.VERSION_NAME }}
+          path: |
+            beszel-server-monitor-${{ steps.version.outputs.VERSION_NAME }}.apk
+            RELEASE_NOTES.md
+          retention-days: 14
+
+      - name: Dry run summary
+        if: ${{ inputs.dry_run }}
+        run: |
+          {
+            echo "## Dry run"
+            echo "Would publish **v${{ steps.version.outputs.VERSION_NAME }}** (versionCode ${{ steps.version.outputs.VERSION_CODE }})."
+            echo
+            cat RELEASE_NOTES.md
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Push commit and tag
+        if: ${{ !inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          git push origin HEAD:main
+          git push origin "v${{ steps.version.outputs.VERSION_NAME }}"
+
+      - name: Create GitHub release
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_NAME: ${{ steps.version.outputs.VERSION_NAME }}
+        run: |
+          gh release create "v${VERSION_NAME}" \
+            "beszel-server-monitor-${VERSION_NAME}.apk" \
+            --title "v${VERSION_NAME}" \
+            --notes-file RELEASE_NOTES.md

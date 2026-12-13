@@ -1,0 +1,29 @@
+Beszel Monitor brings your Beszel hub to your phone: every system, chart, container, disk and alert of your homelab or servers, in a native Android app.
+
+Sign in to your own hub with your email and password, over HTTPS or plain HTTP on your LAN. The app talks to your hub and nothing else: no account of ours, no ads, no trackers.
+
+FLEET
+Every system on a single screen, the most urgent first: offline machines, then the busiest ones. CPU, memory, disk, GPU, network, load, temperature, uptime and agent version, as tiles or as a table with the columns you choose. Search, filter and sort.
+
+LIVE SYSTEM DETAILS
+Charts for CPU, memory, swap, disks and disk I/O, extra file systems, network, load average, temperatures, GPU and battery, from the last hour to 30 days, with peak values. Slide along a chart to read any point. Updates arrive in real time from the hub.
+
+CONTAINERS
+Docker and Podman containers across the whole fleet or per system: status, health, CPU, memory and network, plus their logs and details.
+
+DISKS AND SERVICES
+S.M.A.R.T. health of every disk with its full attribute table, systemd services with their state and logs, and every temperature sensor.
+
+ALERTS
+Active alerts and their history. Create, edit and delete your hub's alert rules for one system or many at once (Beszel 0.18.7 or later).
+
+NOTIFICATIONS
+Optional background checks warn you when a system goes down, when an alert fires and when it is resolved.
+
+YOUR WAY
+Light, dark or system theme, four accent colours, °C or °F, bytes or bits. English and French.
+
+PLEASE NOTE
+Beszel Monitor is an independent client for Beszel (https://beszel.dev), a lightweight server monitoring hub. It is not affiliated with the Beszel project and needs a running Beszel hub to connect to.
+
+Free and open source software, licensed under the GNU GPL v3.

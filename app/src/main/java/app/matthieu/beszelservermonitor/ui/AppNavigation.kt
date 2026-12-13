@@ -71,8 +71,14 @@ inline fun <reified VM : ViewModel> appViewModel(noinline create: (AppContainer)
 /** Bottom padding that keeps content clear of the floating navigation pill. */
 val FloatingNavClearance = 110.dp
 
+/** [startDestination] is one of the routes above; only the store screenshots open elsewhere than the fleet. */
 @Composable
-fun AppNavigation(session: Session, openSystem: String? = null, onSystemOpened: () -> Unit = {}) {
+fun AppNavigation(
+    session: Session,
+    openSystem: String? = null,
+    onSystemOpened: () -> Unit = {},
+    startDestination: Any = FleetRoute,
+) {
     val nav = rememberNavController()
     // Opened from a notification: show that system on top of the current screen.
     LaunchedEffect(openSystem) {
@@ -94,7 +100,7 @@ fun AppNavigation(session: Session, openSystem: String? = null, onSystemOpened: 
     }
 
     Box(Modifier.fillMaxSize().background(bento.bg)) {
-        NavHost(nav, startDestination = FleetRoute, modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+        NavHost(nav, startDestination = startDestination, modifier = Modifier.fillMaxSize().statusBarsPadding()) {
             composable<FleetRoute> {
                 FleetScreen(
                     onSystem = { nav.navigate(SystemRoute(it)) },

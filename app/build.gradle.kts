@@ -14,8 +14,8 @@ android {
         applicationId = "app.matthieu.beszelservermonitor"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = providers.gradleProperty("VERSION_CODE").get().toInt()
+        versionName = providers.gradleProperty("VERSION_NAME").get()
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -40,6 +40,25 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all {
+                // Robolectric reaches into jdk.internal.access.SharedSecrets to fake raw
+                // FileDescriptors when booting the SDK 36 sandbox; JDK 17+ hides it unless exported.
+                it.jvmArgs("--add-exports=java.base/jdk.internal.access=ALL-UNNAMED")
+                // The store screenshot generator renders every screen many times and overwrites
+                // fastlane/metadata: it only runs when asked for with -PstoreScreenshots
+                // (see docs/store-screenshots.md), never as part of `test`.
+                if (providers.gradleProperty("storeScreenshots").isPresent) {
+                    it.filter.includeTestsMatching("*.storescreenshots.*")
+                    it.outputs.upToDateWhen { false }
+                } else {
+                    it.exclude("**/storescreenshots/**")
+                }
+            }
+        }
     }
     androidResources {
         // English is the default locale (values/), French lives in values-fr/.
@@ -72,6 +91,14 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
+    // Store screenshot generator (storescreenshots/): renders the real screens on the JVM.
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.ui.test.junit4)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    debugImplementation(libs.androidx.ui.test.manifest)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
 }
