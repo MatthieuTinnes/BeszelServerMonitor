@@ -12,6 +12,7 @@ import app.matthieu.beszelservermonitor.ui.screens.system.ChartData
 import app.matthieu.beszelservermonitor.ui.screens.system.ChartKind
 import app.matthieu.beszelservermonitor.ui.screens.system.ChartPicks
 import app.matthieu.beszelservermonitor.ui.screens.system.ChartSeries
+import app.matthieu.beszelservermonitor.ui.screens.system.metricSlot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -125,6 +126,34 @@ class ChartSeriesTest {
         assertEquals(Format.pct(20.0), cpu.headline(at = 1))
         assertEquals("—", cpu.headline(at = 2))
         assertEquals(Format.pct(30.0), cpu.headline())
+    }
+
+    @Test
+    fun trendCombinesLinesLikeTheHeadline() {
+        val pages = build(
+            SystemStats(cpu = 10.0, diskIo = listOf(100, 200), temperatures = mapOf("cpu" to 50.0, "nvme" to 40.0)),
+            SystemStats(cpu = 20.0, diskIo = listOf(300, 50), temperatures = mapOf("nvme" to 45.0)),
+        )
+        assertEquals(listOf(10f, 20f), pages.of(ChartKind.CPU).trend()) // FIRST: the host line
+        assertEquals(100f, pages.of(ChartKind.CPU).trendMax()) // fixed top kept
+        assertEquals(listOf(300f, 350f), pages.of(ChartKind.DISK_IO).trend()) // SUM: read + write
+        assertEquals(listOf(50f, 45f), pages.of(ChartKind.TEMPERATURE).trend()) // MAX: hottest sensor
+        assertEquals(50f * 1.15f, pages.of(ChartKind.TEMPERATURE).trendMax()!!, 0.001f)
+
+        // Gaps stay gaps: 10:00, 10:01, gap, 10:05
+        val records = listOf(at(0, SystemStats(diskIo = listOf(1, 1))), at(1, SystemStats(diskIo = listOf(2, 2))), at(5, SystemStats(diskIo = listOf(3, 3))))
+        assertEquals(listOf(2f, 4f, null, 6f), ChartSeries.build(records, emptyList(), ChartRange.H1).of(ChartKind.DISK_IO).trend())
+    }
+
+    @Test
+    fun everyMetricHasAPaletteColourAndRelatedOnesShareIt() {
+        ChartKind.entries.forEach { assertTrue(metricSlot(it) in 0 until ChartPicks.MAX) }
+        assertEquals(metricSlot(ChartKind.MEMORY), metricSlot(ChartKind.SWAP))
+        assertEquals(metricSlot(ChartKind.DISK), metricSlot(ChartKind.EXTRA_DISK))
+        assertEquals(metricSlot(ChartKind.DOCKER_CPU), metricSlot(ChartKind.DOCKER_MEMORY))
+        // The main tiles each get their own colour.
+        val main = listOf(ChartKind.CPU, ChartKind.MEMORY, ChartKind.DISK, ChartKind.DISK_IO, ChartKind.NETWORK, ChartKind.TEMPERATURE, ChartKind.LOAD, ChartKind.DOCKER_CPU)
+        assertEquals(main.size, main.map(::metricSlot).distinct().size)
     }
 
     @Test

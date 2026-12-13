@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.matthieu.beszelservermonitor.R
@@ -46,13 +47,40 @@ import java.time.Instant
 
 /**
  * Categorical palette for entity lines (sensors, containers, cards, disks), in a fixed
- * order whose neighbours stay apart under colour blindness. Dark steps: the chart
- * surface is dark in both themes.
+ * order whose neighbours stay apart under colour blindness: mid steps on the dark chart
+ * panel, darker steps of the same hues on the light one so every line keeps 3:1.
  */
-private val SeriesPalette = listOf(
+private val DarkSeriesPalette = listOf(
     Color(0xFF338CED), Color(0xFFE76624), Color(0xFF00A888), Color(0xFFD28E05),
     Color(0xFFE24D8B), Color(0xFF0AAC23), Color(0xFF9887EF), Color(0xFFEB6263),
 )
+private val LightSeriesPalette = listOf(
+    Color(0xFF1D6FD1), Color(0xFFC4510F), Color(0xFF00806A), Color(0xFF9A6700),
+    Color(0xFFC2366F), Color(0xFF087F1B), Color(0xFF6E5BD6), Color(0xFFC93A3C),
+)
+
+@Composable
+private fun seriesPalette(): List<Color> = if (LocalBento.current.isDark) DarkSeriesPalette else LightSeriesPalette
+
+/**
+ * Slot in the series palette of each kind of chart: its tile's sparkline, outline and dot,
+ * and its main line on top, share it, so a metric is known by its colour. Related charts
+ * share a hue: memory and swap, disks, I/O, containers.
+ */
+fun metricSlot(kind: ChartKind): Int = when (kind) {
+    ChartKind.CPU, ChartKind.GPU -> 0 // blue
+    ChartKind.DISK_IO, ChartKind.EXTRA_DISK_IO, ChartKind.GPU_POWER -> 1 // orange
+    ChartKind.NETWORK -> 2 // teal
+    ChartKind.DISK, ChartKind.EXTRA_DISK -> 3 // amber
+    ChartKind.DOCKER_CPU, ChartKind.DOCKER_MEMORY, ChartKind.DOCKER_NETWORK -> 4 // pink
+    ChartKind.LOAD, ChartKind.BATTERY -> 5 // green
+    ChartKind.MEMORY, ChartKind.SWAP, ChartKind.GPU_VRAM -> 6 // violet
+    ChartKind.TEMPERATURE -> 7 // red
+}
+
+/** The colour of [kind], in the step that suits the current theme. */
+@Composable
+fun metricColor(kind: ChartKind): Color = seriesPalette()[metricSlot(kind)]
 
 private data class ShownLine(val line: ChartLine, val color: Color)
 
@@ -61,11 +89,13 @@ private data class ShownLine(val line: ChartLine, val color: Color)
 private fun shownLines(chart: ChartData, picks: Map<String, Int>?): List<ShownLine> {
     val bento = LocalBento.current
     if (!chart.pickable) {
-        val fixed = listOf(bento.accent, bento.chart2, Color(0xFFC4CAD4))
+        // The main line in the metric's colour, the others in neutral tones that stay apart from it.
+        val fixed = listOf(metricColor(chart.kind), bento.chart.third, bento.chart.second)
         return chart.lines.mapIndexed { i, l -> ShownLine(l, fixed.getOrElse(i) { fixed.last() }) }
     }
     val slots = picks ?: ChartPicks.default(chart)
-    return chart.lines.mapNotNull { l -> slots[l.label]?.let { ShownLine(l, SeriesPalette[it]) } }
+    val palette = seriesPalette()
+    return chart.lines.mapNotNull { l -> slots[l.label]?.let { ShownLine(l, palette[it]) } }
 }
 
 @Composable
@@ -92,9 +122,9 @@ fun chartTitle(chart: ChartData): String = when (chart.kind) {
 @Composable
 private fun lineName(line: ChartLine): String = line.labelRes?.let { stringResource(it) } ?: line.label
 
-/** One page of the carousel; a tap opens [ChartSheet]. */
+/** The chart shown above the tiles; a tap opens [ChartSheet]. */
 @Composable
-fun ChartPage(chart: ChartData, picks: Map<String, Int>?, onOpen: () -> Unit) {
+fun ChartPage(chart: ChartData, picks: Map<String, Int>?, chartHeight: Dp = 84.dp, onOpen: () -> Unit) {
     val bento = LocalBento.current
     val shown = shownLines(chart, picks)
     val title = chartTitle(chart)
@@ -108,18 +138,19 @@ fun ChartPage(chart: ChartData, picks: Map<String, Int>?, onOpen: () -> Unit) {
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = BentoType.title(), color = Color.White, modifier = Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (count != null) Text("  $count", style = BentoType.small, color = bento.heroMute, maxLines = 1)
+                Text(title, style = BentoType.title(), color = bento.chart.ink, modifier = Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (count != null) Text("  $count", style = BentoType.small, color = bento.chart.mute, maxLines = 1)
             }
             Spacer(Modifier.width(8.dp))
-            Text(headline, style = BentoType.display(22.sp), color = bento.accent, maxLines = 1)
+            Text(headline, style = BentoType.display(22.sp), color = metricColor(chart.kind), maxLines = 1)
         }
         Spacer(Modifier.height(8.dp))
         LineChart(
             series = shown.map { it.line.points },
-            colors = shown.map { it.color }.ifEmpty { listOf(bento.accent) },
+            colors = shown.map { it.color }.ifEmpty { listOf(metricColor(chart.kind)) },
             max = chart.max,
-            modifier = Modifier.fillMaxWidth().height(84.dp),
+            modifier = Modifier.fillMaxWidth().height(chartHeight),
+            gridColor = bento.chart.grid,
             description = "$title $headline",
             emphasizeFirst = !chart.pickable,
         )
@@ -187,27 +218,29 @@ fun ChartSheet(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(20.dp))
-                    .background(bento.hero)
-                    .border(1.dp, bento.heroLine, RoundedCornerShape(20.dp))
+                    .background(bento.chart.bg)
+                    .border(1.dp, bento.chart.line, RoundedCornerShape(20.dp))
                     .padding(14.dp),
             ) {
-                if (top > 0f) Text(stringResource(R.string.chart_axis_top, chart.unit.format(top.toDouble())), style = BentoType.small, color = bento.heroMute)
+                if (top > 0f) Text(stringResource(R.string.chart_axis_top, chart.unit.format(top.toDouble())), style = BentoType.small, color = bento.chart.mute)
                 Spacer(Modifier.height(6.dp))
                 LineChart(
                     series = shown.map { it.line.points },
-                    colors = shown.map { it.color }.ifEmpty { listOf(bento.accent) },
+                    colors = shown.map { it.color }.ifEmpty { listOf(metricColor(chart.kind)) },
                     max = top.takeIf { it > 0f },
+                    gridColor = bento.chart.grid,
                     modifier = Modifier.fillMaxWidth().height(180.dp),
                     description = chartTitle(chart),
                     emphasizeFirst = !chart.pickable,
                     highlight = selected,
-                    ringColor = bento.hero,
+                    ringColor = bento.chart.bg,
+                    markColor = bento.chart.mark,
                     onScrub = { fraction -> chart.pointAt(fraction)?.let { selectedTime = chart.times[it] } },
                 )
                 Spacer(Modifier.height(6.dp))
                 Row(Modifier.fillMaxWidth()) {
-                    Text(chart.from?.let { timeLabel(it, range) } ?: "", style = BentoType.small, color = bento.heroMute, modifier = Modifier.weight(1f))
-                    Text(chart.to?.let { timeLabel(it, range) } ?: "", style = BentoType.small, color = bento.heroMute)
+                    Text(chart.from?.let { timeLabel(it, range) } ?: "", style = BentoType.small, color = bento.chart.mute, modifier = Modifier.weight(1f))
+                    Text(chart.to?.let { timeLabel(it, range) } ?: "", style = BentoType.small, color = bento.chart.mute)
                 }
             }
             Spacer(Modifier.height(6.dp))
@@ -221,7 +254,7 @@ fun ChartSheet(
                 val slot = slots?.get(line.label)
                 val color = when {
                     slots == null -> shown.getOrNull(i)?.color
-                    slot != null -> SeriesPalette[slot]
+                    slot != null -> seriesPalette()[slot]
                     else -> null
                 }
                 val rowModifier = if (slots != null) {

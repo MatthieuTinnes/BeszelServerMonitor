@@ -79,6 +79,30 @@ data class ChartData(
         return times.indices.filter { times[it] != null }.minByOrNull { abs(it - exact) }
     }
 
+    /**
+     * One line summing up the chart for a tile's sparkline, combined like the headline:
+     * the total for SUM, the hottest sensor for MAX, the first line for FIRST and ALL.
+     */
+    fun trend(): List<Float?> {
+        if (lines.size == 1 || headline == Headline.FIRST || headline == Headline.ALL) return lines.firstOrNull()?.points.orEmpty()
+        val size = lines.maxOf { it.points.size }
+        return List(size) { i ->
+            val values = lines.mapNotNull { it.points.getOrNull(i) }
+            if (values.isEmpty()) {
+                null
+            } else {
+                when (headline) {
+                    Headline.SUM -> values.sum()
+                    Headline.MAX -> values.max()
+                    else -> values.average().toFloat()
+                }
+            }
+        }
+    }
+
+    /** Top of the y axis for [trend]: the fixed max, or the data's peak with some room. */
+    fun trendMax(): Float? = max ?: trend().filterNotNull().maxOrNull()?.let { it * 1.15f }?.takeIf { it > 0f }
+
     /** Headline of the [shown] lines at point [at], or at their latest values when null. */
     fun headline(shown: List<ChartLine> = lines, at: Int? = null): String {
         val values = shown.mapNotNull { if (at == null) it.last else it.points.getOrNull(at)?.toDouble() }
