@@ -28,9 +28,13 @@ data class BentoColors(
     val ink: Color,
     val mute: Color,
     val track: Color,
+    /** Highlighted cards (fleet summary, hub, login intro): white in light, raised in dark. */
     val hero: Color,
+    /** Text on [hero]. */
+    val heroInk: Color,
     val heroLine: Color,
     val heroMute: Color,
+    /** Selected chips and primary buttons: the accent in light, near-white in dark. */
     val inv: Color,
     val invInk: Color,
     val nav: Color,
@@ -45,6 +49,8 @@ data class BentoColors(
     val hotFg: Color,
     val hotLine: Color,
     val accent: Color,
+    /** Focused fields and the selected accent swatch: the deepened accent in light, ink in dark. */
+    val focus: Color,
     /** Text on an accent background. */
     val onAccent: Color = Color(0xFF101418),
     /** Status colours of the health bar. */
@@ -52,11 +58,11 @@ data class BentoColors(
     val warn: Color = Color(0xFFF2B04C),
     val down: Color = Color(0xFFF26B5B),
     val idle: Color = Color(0xFF8B93A1),
-    /** Chart panels: white in the light theme, the dark hero surface in the dark one. */
+    /** Chart panels: white in the light theme, the hero surface in the dark one. */
     val chart: ChartColors,
 )
 
-/** Colours of chart panels, which follow the theme (unlike the dark hero cards). */
+/** Colours of chart panels, which follow the theme. */
 @Immutable
 data class ChartColors(
     val bg: Color,
@@ -90,11 +96,11 @@ private fun onLightAccent(accent: Color): Color = when (accent) {
 fun lightBento(accent: Color) = BentoColors(
     isDark = false,
     bg = Color(0xFFECEDEF), surf = Color(0xFFFFFFFF), ink = Color(0xFF101418), mute = Color(0xFF4B5260),
-    track = Color(0xFFECEDEF), hero = Color(0xFF101418), heroLine = Color(0xFF101418), heroMute = Color(0xFFC4CAD4),
-    inv = Color(0xFF101418), invInk = Color(0xFFFFFFFF), nav = Color(0xFF101418), navLine = Color(0xFF101418),
-    navMute = Color(0xFFC4CAD4), calm = Color(0xFFCDEBD8), calmFg = Color(0xFF14532D), warm = Color(0xFFFFE2B8),
+    track = Color(0xFFECEDEF), hero = Color(0xFFFFFFFF), heroInk = Color(0xFF101418), heroLine = Color(0xFFDADDE2),
+    heroMute = Color(0xFF4B5260), inv = accent, invInk = Color(0xFF101418), nav = Color(0xFFFFFFFF),
+    navLine = Color(0xFFDADDE2), navMute = Color(0xFF4B5260), calm = Color(0xFFCDEBD8), calmFg = Color(0xFF14532D), warm = Color(0xFFFFE2B8),
     warmFg = Color(0xFF5A3200), warmStroke = Color(0xFFB45309), hot = Color(0xFFFFE4DF), hotFg = Color(0xFF9A2A1C),
-    hotLine = Color(0xFFE5806F), accent = accent,
+    hotLine = Color(0xFFE5806F), accent = accent, focus = onLightAccent(accent),
     chart = ChartColors(
         bg = Color(0xFFFFFFFF), line = Color(0xFFDADDE2), grid = Color(0xFFECEDEF),
         ink = Color(0xFF101418), mute = Color(0xFF4B5260), chip = Color(0xFFECEDEF),
@@ -106,11 +112,11 @@ fun lightBento(accent: Color) = BentoColors(
 fun darkBento(accent: Color) = BentoColors(
     isDark = true,
     bg = Color(0xFF0C0E12), surf = Color(0xFF171A20), ink = Color(0xFFF1F2F4), mute = Color(0xFFA3AAB6),
-    track = Color(0xFF262B33), hero = Color(0xFF1A1E25), heroLine = Color(0xFF2B313B), heroMute = Color(0xFFAEB5C1),
+    track = Color(0xFF262B33), hero = Color(0xFF1A1E25), heroInk = Color(0xFFFFFFFF), heroLine = Color(0xFF2B313B), heroMute = Color(0xFFAEB5C1),
     inv = Color(0xFFF1F2F4), invInk = Color(0xFF0C0E12), nav = Color(0xFF1A1E25), navLine = Color(0xFF2B313B),
     navMute = Color(0xFFAEB5C1), calm = Color(0xFF14301F), calmFg = Color(0xFF86EFAC), warm = Color(0xFF3A2A0E),
     warmFg = Color(0xFFFCD34D), warmStroke = Color(0xFFFBBF24), hot = Color(0xFF3B1A16), hotFg = Color(0xFFFCA5A5),
-    hotLine = Color(0xFF9A3B30), accent = accent,
+    hotLine = Color(0xFF9A3B30), accent = accent, focus = Color(0xFFF1F2F4),
     chart = ChartColors(
         bg = Color(0xFF1A1E25), line = Color(0xFF2B313B), grid = Color(0xFF2B313B),
         ink = Color(0xFFFFFFFF), mute = Color(0xFFAEB5C1), chip = Color(0xFF2B313B),
@@ -172,7 +178,7 @@ fun BentoTheme(
         )
     } else {
         lightColorScheme(
-            primary = bento.ink, onPrimary = bento.invInk, background = bento.bg, onBackground = bento.ink,
+            primary = bento.focus, onPrimary = Color.White, background = bento.bg, onBackground = bento.ink,
             surface = bento.surf, onSurface = bento.ink, surfaceVariant = bento.bg, onSurfaceVariant = bento.mute,
             surfaceContainerLow = bento.surf, surfaceContainer = bento.surf, surfaceContainerHigh = bento.surf,
             outline = Color(0xFFD3D6DB), error = bento.hotFg, errorContainer = bento.hot,

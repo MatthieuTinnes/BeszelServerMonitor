@@ -372,10 +372,10 @@ private fun Hero(state: FleetState, onAlerts: () -> Unit) {
                 Text(
                     buildAnnotatedString {
                         append(up.toString())
-                        withStyle(SpanStyle(color = Color(0xFF9AA3B2))) { append("/$active") }
+                        withStyle(SpanStyle(color = bento.heroMute)) { append("/$active") }
                     },
                     style = BentoType.display(40.sp),
-                    color = Color.White,
+                    color = bento.heroInk,
                 )
                 Text(pluralStringResource(R.plurals.fleet_responding, up), style = BentoType.small.copy(fontSize = 13.sp), color = bento.heroMute)
             }
@@ -389,7 +389,7 @@ private fun Hero(state: FleetState, onAlerts: () -> Unit) {
                 Text(
                     if (triggered > 0) pluralStringResource(R.plurals.fleet_alerts_button, triggered, triggered) else stringResource(R.string.fleet_no_alert),
                     style = BentoType.label,
-                    color = if (triggered > 0) bento.onAccent else Color.White,
+                    color = if (triggered > 0) bento.onAccent else bento.heroInk,
                 )
             }
         }
