@@ -108,10 +108,10 @@ Beszel Monitor is free software, licensed under the
 
 ## Credits
 
-- **[Beszel](https://github.com/henrygd/beszel)** by henrygd — the monitoring hub this app is a
+- **[Beszel](https://github.com/henrygd/beszel)** by henrygd : the monitoring hub this app is a
   client for.
-- **[Manrope](https://github.com/sharanda/manrope)** — used only in the store screenshots,
+- **[Manrope](https://github.com/google/fonts/tree/main/ofl/manrope)** : used only in the store screenshots,
   licensed under the [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/).
-- **[Roborazzi](https://github.com/takahirom/roborazzi)** with Robolectric — generates the store
+- **[Roborazzi](https://github.com/takahirom/roborazzi)** with Robolectric : generates the store
   screenshots in `fastlane/metadata/android/*/images/` from the app's real screens (see
   [docs/store-screenshots.md](docs/store-screenshots.md)).
