@@ -1,0 +1,11 @@
+Features
+- Initial commit
+- Add alert editor
+- Add system charts (#2)
+- Browse screens (#3)
+- Unit settings (#4)
+- Enhance display of system chart (#5)
+Fixes
+- Light theme (#6)
+Other
+- Readme and ci (#7)
