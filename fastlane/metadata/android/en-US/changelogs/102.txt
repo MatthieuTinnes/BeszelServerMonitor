@@ -1,0 +1,4 @@
+Features
+- Auth using biometric (#9)
+Fixes
+- Readme credits link (#8)
