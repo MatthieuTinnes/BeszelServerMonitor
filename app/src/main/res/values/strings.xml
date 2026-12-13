@@ -30,6 +30,17 @@
     <string name="login_submit">Sign in</string>
     <string name="login_error_credentials">Wrong email or password.</string>
     <string name="login_error_network">Could not reach the hub: %1$s</string>
+    <string name="login_session_expired">Your session has expired. Sign in again.</string>
+    <string name="login_bio_remember">Sign in again with biometrics</string>
+    <string name="login_bio_remember_desc">Your password stays on this phone, encrypted with a key only your fingerprint or face unlocks. Used when the session expires.</string>
+    <string name="login_bio_button">Sign in with biometrics</string>
+    <string name="login_bio_invalidated">Biometrics changed on this phone, so the saved password was erased. Sign in with your password.</string>
+    <string name="login_bio_rejected">The hub refused the saved password (changed on the web UI?). It was erased: sign in with your password.</string>
+    <string name="bio_prompt_title">Beszel sign-in</string>
+    <string name="bio_prompt_save">Confirm to save your password for biometric sign-in</string>
+    <string name="bio_prompt_skip">Not now</string>
+    <string name="bio_prompt_open">Unlock the password saved for %1$s</string>
+    <string name="bio_prompt_use_password">Use password</string>
     <string name="login_footer">OAuth / OIDC sign-in and multiple hubs will come in a later version.</string>
 
     <!-- Fleet -->
@@ -318,6 +329,13 @@
     <string name="settings_notif_blocked">Notifications are blocked for this app.</string>
     <string name="settings_notif_open_system">Open settings</string>
     <string name="settings_notif_hub">Email and webhook notifications set up on the hub keep working.</string>
+    <string name="settings_security">Security</string>
+    <string name="settings_bio_title">Biometric sign-in</string>
+    <string name="settings_bio_desc">When the session expires, sign in again with your fingerprint or face. The password stays encrypted on this phone.</string>
+    <string name="settings_bio_unavailable">Needs Android 10 or later and a fingerprint or face enrolled on this phone.</string>
+    <string name="settings_bio_dialog_title">Confirm your password</string>
+    <string name="settings_bio_dialog_body">Type the password of %1$s. The hub checks it, then it is encrypted on this phone.</string>
+    <string name="settings_bio_dialog_confirm">Continue</string>
     <string name="interval_minutes">%1$d min</string>
     <string name="interval_hour">1 h</string>
     <string name="notif_channel_alerts">Alerts</string>

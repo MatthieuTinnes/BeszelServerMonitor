@@ -175,6 +175,30 @@ class SessionStore(private val context: Context) {
         context.dataStore.edit { it.remove(TOKEN) }
     }
 
+    /** Password sealed by [BiometricVault] for biometric sign-in, if the user turned it on. */
+    val credential: Flow<SavedCredential?> = context.dataStore.data.map { prefs ->
+        val hub = prefs[BIO_HUB] ?: return@map null
+        val email = prefs[BIO_EMAIL] ?: return@map null
+        val sealed = prefs[BIO_SEALED] ?: return@map null
+        SavedCredential(hub, email, sealed)
+    }
+
+    suspend fun saveCredential(credential: SavedCredential) {
+        context.dataStore.edit {
+            it[BIO_HUB] = credential.hubUrl
+            it[BIO_EMAIL] = credential.email
+            it[BIO_SEALED] = credential.sealed
+        }
+    }
+
+    suspend fun clearCredential() {
+        context.dataStore.edit {
+            it.remove(BIO_HUB)
+            it.remove(BIO_EMAIL)
+            it.remove(BIO_SEALED)
+        }
+    }
+
     suspend fun setTheme(mode: ThemeMode) {
         context.dataStore.edit { it[THEME] = mode.name }
     }
@@ -272,6 +296,9 @@ class SessionStore(private val context: Context) {
         val FLEET_SORT = stringPreferencesKey("fleet_sort")
         val FLEET_DESC = booleanPreferencesKey("fleet_desc")
         val FLEET_COLUMNS = stringPreferencesKey("fleet_columns")
+        val BIO_HUB = stringPreferencesKey("bio_hub")
+        val BIO_EMAIL = stringPreferencesKey("bio_email")
+        val BIO_SEALED = stringPreferencesKey("bio_sealed")
         val SNAP_HUB = stringPreferencesKey("snap_hub")
         val SNAP_DOWN = stringSetPreferencesKey("snap_down")
         val SNAP_TRIGGERED = stringSetPreferencesKey("snap_triggered")

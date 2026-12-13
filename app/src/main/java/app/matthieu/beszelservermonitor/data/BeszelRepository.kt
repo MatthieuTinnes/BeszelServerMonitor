@@ -1,5 +1,7 @@
 package app.matthieu.beszelservermonitor.data
 
+import app.matthieu.beszelservermonitor.data.local.BiometricVault
+import app.matthieu.beszelservermonitor.data.local.SavedCredential
 import app.matthieu.beszelservermonitor.data.local.Session
 import app.matthieu.beszelservermonitor.data.local.SessionStore
 import app.matthieu.beszelservermonitor.data.model.AlertHistoryRecord
@@ -42,6 +44,16 @@ sealed interface SessionState {
     data class LoggedIn(val session: Session) : SessionState
 }
 
+/** What [BeszelRepository.login] does with the biometric credential once the hub accepts the password. */
+sealed interface CredentialChoice {
+    /** Leave it as it is (sign-in with the saved credential itself). */
+    data object Keep : CredentialChoice
+    /** Delete it: biometric sign-in is off. */
+    data object Forget : CredentialChoice
+    /** Store this password, sealed by [BiometricVault.seal]. */
+    data class Save(val sealed: String) : CredentialChoice
+}
+
 /** Chart ranges of the web UI, with the `system_stats` aggregation type each one reads. */
 enum class ChartRange(val type: String, val seconds: Long, val intervalSeconds: Long) {
     H1("1m", 3_600, 60),
@@ -56,9 +68,17 @@ class BeszelRepository(
     private val realtime: RealtimeClient,
     private val store: SessionStore,
     private val appScope: CoroutineScope,
+    val vault: BiometricVault,
 ) {
     private val _session = MutableStateFlow<SessionState>(SessionState.Loading)
     val session: StateFlow<SessionState> = _session.asStateFlow()
+
+    private val _expired = MutableStateFlow(false)
+    /** True when the hub rejected the session (rather than the user signing out). */
+    val expired: StateFlow<Boolean> = _expired.asStateFlow()
+
+    /** The password saved for biometric sign-in, if any. */
+    val credential: Flow<SavedCredential?> = store.credential
 
     init {
         appScope.launch {
@@ -89,7 +109,17 @@ class BeszelRepository(
         }
     }
 
-    suspend fun login(hubUrl: String, email: String, password: String) {
+    /**
+     * Signs in with [password]. Once the hub accepts it, and before the app leaves the login
+     * screen, [credential] says what to do with the biometric credential: it may show the
+     * biometric prompt to seal the password.
+     */
+    suspend fun login(
+        hubUrl: String,
+        email: String,
+        password: String,
+        credential: suspend () -> CredentialChoice = { CredentialChoice.Keep },
+    ) {
         cachedVersion = null
         pb.setBaseUrl(hubUrl)
         pb.token = null
@@ -101,7 +131,43 @@ class BeszelRepository(
         pb.token = auth.token
         val session = Session(pb.baseUrl.toString(), auth.token, auth.record.email.ifBlank { email.trim() }, auth.record.role)
         store.save(session)
+        applyCredential(credential(), session.hubUrl, email.trim())
+        _expired.value = false
         _session.value = SessionState.LoggedIn(session)
+    }
+
+    /**
+     * Turns biometric sign-in on for the signed-in account: checks [password] with the hub
+     * (a wrong one throws [HubException] 400), then stores what [seal] returns, unless it
+     * returns null (prompt cancelled). Returns true when the credential was saved.
+     */
+    suspend fun rememberPassword(password: String, seal: suspend () -> String?): Boolean {
+        val current = (_session.value as? SessionState.LoggedIn)?.session ?: return false
+        val identity = current.email
+        val auth = pb.post(
+            "api/collections/users/auth-with-password",
+            JsonObject(mapOf("identity" to JsonPrimitive(identity), "password" to JsonPrimitive(password))),
+            AuthResponse.serializer(),
+        )
+        pb.token = auth.token
+        store.updateToken(auth.token)
+        val sealed = seal() ?: return false
+        applyCredential(CredentialChoice.Save(sealed), current.hubUrl, identity)
+        return true
+    }
+
+    /** Deletes the saved password and its key. */
+    suspend fun forgetCredential() {
+        store.clearCredential()
+        vault.deleteKey()
+    }
+
+    private suspend fun applyCredential(choice: CredentialChoice, hubUrl: String, email: String) {
+        when (choice) {
+            CredentialChoice.Keep -> Unit
+            CredentialChoice.Forget -> forgetCredential()
+            is CredentialChoice.Save -> store.saveCredential(SavedCredential(hubUrl, email, choice.sealed))
+        }
     }
 
     suspend fun logout() {
@@ -109,11 +175,14 @@ class BeszelRepository(
         realtime.reset()
         pb.token = null
         store.clearToken()
+        _expired.value = false
         _session.value = SessionState.LoggedOut
     }
 
     private suspend fun expire() {
-        if (_session.value is SessionState.LoggedIn) logout()
+        if (_session.value !is SessionState.LoggedIn) return
+        logout()
+        _expired.value = true
     }
 
     val hubHost: String get() = pb.baseUrl?.let { url -> url.host + (if (url.port != defaultPort(url.scheme)) ":${url.port}" else "") } ?: ""

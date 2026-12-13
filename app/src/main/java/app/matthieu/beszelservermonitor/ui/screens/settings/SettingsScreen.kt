@@ -27,16 +27,24 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +56,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
@@ -62,21 +73,28 @@ import app.matthieu.beszelservermonitor.data.local.Accent
 import app.matthieu.beszelservermonitor.data.local.AppSettings
 import app.matthieu.beszelservermonitor.data.local.NotificationSettings
 import app.matthieu.beszelservermonitor.data.local.RateUnit
+import app.matthieu.beszelservermonitor.data.local.SavedCredential
 import app.matthieu.beszelservermonitor.data.local.Session
 import app.matthieu.beszelservermonitor.data.local.SessionStore
 import app.matthieu.beszelservermonitor.data.local.TempUnit
 import app.matthieu.beszelservermonitor.data.local.ThemeMode
 import app.matthieu.beszelservermonitor.data.local.UnitPrefs
+import app.matthieu.beszelservermonitor.data.remote.HubException
 import app.matthieu.beszelservermonitor.notify.MonitorScheduler
 import app.matthieu.beszelservermonitor.notify.Notifier
+import app.matthieu.beszelservermonitor.ui.BiometricResult
+import app.matthieu.beszelservermonitor.ui.BiometricUnlocker
 import app.matthieu.beszelservermonitor.ui.FloatingNavClearance
+import app.matthieu.beszelservermonitor.ui.PromptText
 import app.matthieu.beszelservermonitor.ui.appViewModel
 import app.matthieu.beszelservermonitor.ui.components.BentoCard
 import app.matthieu.beszelservermonitor.ui.components.BentoIcons
 import app.matthieu.beszelservermonitor.ui.components.Chip
 import app.matthieu.beszelservermonitor.ui.components.ScreenTitle
+import app.matthieu.beszelservermonitor.ui.rememberBiometricUnlocker
 import app.matthieu.beszelservermonitor.ui.theme.BentoType
 import app.matthieu.beszelservermonitor.ui.theme.LocalBento
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -92,6 +110,66 @@ class SettingsViewModel(private val repo: BeszelRepository, val store: SessionSt
 
     fun logout() {
         viewModelScope.launch { repo.logout() }
+    }
+
+    /** The password saved for biometric sign-in; signing in without it deletes it, so it is this account's. */
+    var credential by mutableStateOf<SavedCredential?>(null)
+        private set
+    var biometricAvailable by mutableStateOf(false)
+        private set
+    var biometricBusy by mutableStateOf(false)
+        private set
+    /** Error of the password dialog: an HTTP status (0 = network) and the hub's or system's message. */
+    var biometricError by mutableStateOf<Pair<Int?, String>?>(null)
+        private set
+
+    init {
+        refreshBiometric()
+        viewModelScope.launch { repo.credential.collect { credential = it } }
+    }
+
+    fun refreshBiometric() {
+        biometricAvailable = repo.vault.isAvailable()
+    }
+
+    fun clearBiometricError() {
+        biometricError = null
+    }
+
+    /**
+     * Checks [password] with the hub, then seals it behind the biometric prompt. Returns true
+     * once saved; false if the password, the network or the prompt failed (see [biometricError]).
+     */
+    suspend fun enableBiometric(password: String, unlocker: BiometricUnlocker, prompt: PromptText): Boolean {
+        biometricBusy = true
+        biometricError = null
+        return try {
+            repo.rememberPassword(password) {
+                val cipher = runCatching { repo.vault.sealCipher() }.getOrNull() ?: return@rememberPassword null
+                when (val result = unlocker.unlock(cipher, prompt.title, prompt.subtitle, prompt.cancel)) {
+                    is BiometricResult.Unlocked -> repo.vault.seal(result.cipher, password)
+                    is BiometricResult.Failed -> {
+                        biometricError = null to result.message
+                        null
+                    }
+                    BiometricResult.Cancelled -> null
+                }
+            }
+        } catch (e: HubException) {
+            biometricError = e.status to (e.message ?: "")
+            false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            biometricError = 0 to (e.message ?: e.javaClass.simpleName)
+            false
+        } finally {
+            biometricBusy = false
+        }
+    }
+
+    fun disableBiometric() {
+        viewModelScope.launch { repo.forgetCredential() }
     }
 }
 
@@ -212,6 +290,10 @@ fun SettingsScreen(session: Session) {
         // Notifications
         Section(stringResource(R.string.settings_notifications))
         NotificationsCard(settings.notifications) { scope.launch { vm.store.setNotifications(it) } }
+
+        // Security
+        Section(stringResource(R.string.settings_security))
+        BiometricCard(vm, session.email)
 
         // About
         Section(stringResource(R.string.settings_about))
@@ -335,6 +417,115 @@ private fun NotificationsCard(n: NotificationSettings, onChange: (NotificationSe
     }
 }
 
+@Composable
+private fun BiometricCard(vm: SettingsViewModel, email: String) {
+    val bento = LocalBento.current
+    val unlocker = rememberBiometricUnlocker()
+    val scope = rememberCoroutineScope()
+    var askPassword by rememberSaveable { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshBiometric() }
+    val on = vm.credential != null
+    // A saved password can always be turned off; turning it on needs a usable biometric.
+    val canToggle = on || (vm.biometricAvailable && unlocker != null)
+
+    BentoCard(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), radius = 22.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.settings_bio_title), style = BentoType.title(), color = bento.ink)
+                Text(
+                    stringResource(if (canToggle) R.string.settings_bio_desc else R.string.settings_bio_unavailable),
+                    style = BentoType.small,
+                    color = bento.mute,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            BentoSwitch(on, enabled = canToggle) { wanted ->
+                if (wanted) {
+                    vm.clearBiometricError()
+                    askPassword = true
+                } else {
+                    vm.disableBiometric()
+                }
+            }
+        }
+    }
+
+    if (askPassword && unlocker != null) {
+        val prompt = PromptText(
+            stringResource(R.string.settings_bio_title),
+            stringResource(R.string.bio_prompt_save),
+            stringResource(R.string.action_cancel),
+        )
+        PasswordDialog(
+            email = email,
+            busy = vm.biometricBusy,
+            error = vm.biometricError?.let { (status, message) ->
+                when (status) {
+                    400, 401 -> stringResource(R.string.login_error_credentials)
+                    0 -> stringResource(R.string.login_error_network, message)
+                    else -> message
+                }
+            },
+            onDismiss = { if (!vm.biometricBusy) askPassword = false },
+            onConfirm = { password ->
+                scope.launch { if (vm.enableBiometric(password, unlocker, prompt)) askPassword = false }
+            },
+        )
+    }
+}
+
+/** Asks the account password again before sealing it (kept in memory only, never saved state). */
+@Composable
+private fun PasswordDialog(email: String, busy: Boolean, error: String?, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    val bento = LocalBento.current
+    var password by remember { mutableStateOf("") }
+    val canConfirm = password.isNotEmpty() && !busy
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = bento.surf,
+        title = { Text(stringResource(R.string.settings_bio_dialog_title), color = bento.ink) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(R.string.settings_bio_dialog_body, email), style = BentoType.small, color = bento.mute)
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text(stringResource(R.string.login_password)) },
+                    singleLine = true,
+                    enabled = !busy,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { if (canConfirm) onConfirm(password) }),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = bento.focus,
+                        unfocusedBorderColor = bento.track,
+                        focusedLabelColor = bento.focus,
+                        unfocusedLabelColor = bento.mute,
+                        cursorColor = bento.focus,
+                        focusedTextColor = bento.ink,
+                        unfocusedTextColor = bento.ink,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                error?.let { Text(it, style = BentoType.small, color = bento.hotFg) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(password) }, enabled = canConfirm) {
+                if (busy) {
+                    CircularProgressIndicator(color = bento.ink, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                } else {
+                    Text(stringResource(R.string.settings_bio_dialog_confirm), color = if (canConfirm) bento.ink else bento.mute)
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.action_cancel), color = bento.ink) }
+        },
+    )
+}
+
 /** Secondary button: outlined pill, so it reads as an action next to the selection chips. */
 @Composable
 private fun ActionButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
@@ -368,11 +559,12 @@ private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
 }
 
 @Composable
-private fun BentoSwitch(checked: Boolean, onChange: ((Boolean) -> Unit)?) {
+private fun BentoSwitch(checked: Boolean, enabled: Boolean = true, onChange: ((Boolean) -> Unit)?) {
     val bento = LocalBento.current
     Switch(
         checked = checked,
         onCheckedChange = onChange,
+        enabled = enabled,
         colors = SwitchDefaults.colors(
             checkedThumbColor = bento.onAccent,
             checkedTrackColor = bento.accent,

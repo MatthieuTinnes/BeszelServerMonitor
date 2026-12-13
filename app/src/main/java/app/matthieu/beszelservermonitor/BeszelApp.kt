@@ -3,6 +3,7 @@ package app.matthieu.beszelservermonitor
 import android.app.Application
 import app.matthieu.beszelservermonitor.data.BeszelRepository
 import app.matthieu.beszelservermonitor.data.SessionState
+import app.matthieu.beszelservermonitor.data.local.BiometricVault
 import app.matthieu.beszelservermonitor.data.local.SessionStore
 import app.matthieu.beszelservermonitor.data.remote.PocketBaseClient
 import app.matthieu.beszelservermonitor.data.remote.RealtimeClient
@@ -28,7 +29,8 @@ class AppContainer(app: Application) {
     val pb = PocketBaseClient(http)
     val realtime = RealtimeClient(pb, appScope)
     val store = SessionStore(app)
-    val repository = BeszelRepository(pb, realtime, store, appScope)
+    val vault = BiometricVault(app)
+    val repository = BeszelRepository(pb, realtime, store, appScope, vault)
     val notifier = Notifier(app)
 }
 
