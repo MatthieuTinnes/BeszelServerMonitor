@@ -10,7 +10,9 @@ Get it from <a href="https://github.com/MatthieuTinnes/BeszelServerMonitor/relea
 </p>
 
 <p align="center">
-  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/MatthieuTinnes/BeszelServerMonitor"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" height="60" alt="Get it on Obtainium" /></a>
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/MatthieuTinnes/BeszelServerMonitor">
+    <img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" height="90" alt="Get it on Obtainium" />
+  </a>
 </p>
 
 <p align="center">
