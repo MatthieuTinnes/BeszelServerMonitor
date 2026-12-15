@@ -10,6 +10,10 @@ Get it from <a href="https://github.com/MatthieuTinnes/BeszelServerMonitor/relea
 </p>
 
 <p align="center">
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/MatthieuTinnes/BeszelServerMonitor"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" height="60" alt="Get it on Obtainium" /></a>
+</p>
+
+<p align="center">
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="30%" alt="Fleet screen: every system as a tile, the most urgent first" />
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="30%" alt="System screen with CPU, memory, disk, network and temperature charts" />
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="30%" alt="S.M.A.R.T. disk health and systemd services" />
