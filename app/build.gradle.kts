@@ -20,6 +20,24 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // F-Droid's scanner rejects the encrypted dependency metadata block AGP adds to the APK
+    // signing block, and its reproducible-build check compares our signed APK with its rebuild.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
+    // AGP strips native libraries by default even when they're prebuilt binaries pulled in from a
+    // dependency's AAR (e.g. datastore's libdatastore_shared_counter.so) rather than compiled by
+    // this project. The stripped output depends on the exact NDK strip tool available in the build
+    // environment, so it isn't reproducible across machines: F-Droid's rebuild would produce
+    // different bytes for the same .so than ours. Keeping them unstripped removes that variable.
+    packaging {
+        jniLibs {
+            keepDebugSymbols.add("**/*.so")
+        }
+    }
+
     buildTypes {
         release {
             optimization {
