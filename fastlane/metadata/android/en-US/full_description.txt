@@ -1,6 +1,6 @@
 Beszel Monitor brings your Beszel hub to your phone: every system, chart, container, disk and alert of your homelab or servers, in a native Android app.
 
-Sign in to your own hub with your email and password, over HTTPS or plain HTTP on your LAN. The app talks to your hub and nothing else: no account of ours, no ads, no trackers.
+Sign in to your own hub with your email and password, over HTTPS or plain HTTP on your LAN. The app talks to your hub and nothing else: no account of ours, no ads, no trackers. On Android 10 and later, sign back in with your fingerprint or face instead of typing your password.
 
 FLEET
 Every system on a single screen, the most urgent first: offline machines, then the busiest ones. CPU, memory, disk, GPU, network, load, temperature, uptime and agent version, as tiles or as a table with the columns you choose. Search, filter and sort.
@@ -27,3 +27,6 @@ PLEASE NOTE
 Beszel Monitor is an independent client for Beszel (https://beszel.dev), a lightweight server monitoring hub. It is not affiliated with the Beszel project and needs a running Beszel hub to connect to.
 
 Free and open source software, licensed under the GNU GPL v3.
+
+PERMISSIONS
+Network access, only to reach the hub you sign in to. Notifications, requested only when you turn on background checks. Biometric sign-in is optional: your password is sealed by your device's keystore and never leaves your phone.

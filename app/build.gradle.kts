@@ -38,8 +38,25 @@ android {
         }
     }
 
+    // The release workflow signs through AGP rather than running zipalign + apksigner on the
+    // unsigned APK: re-aligning changes the zip entries' padding, so the published APK would no
+    // longer match F-Droid's rebuild byte for byte and its reproducible-build check would fail.
+    // Without KEYSTORE_FILE (local builds, F-Droid) the release APK stays unsigned.
+    signingConfigs {
+        val keystorePath = providers.environmentVariable("KEYSTORE_FILE").orNull
+        if (!keystorePath.isNullOrBlank()) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = providers.environmentVariable("KEYSTORE_PASSWORD").orNull
+                keyAlias = providers.environmentVariable("KEY_ALIAS").orNull
+                keyPassword = providers.environmentVariable("KEY_PASSWORD").orNull
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")

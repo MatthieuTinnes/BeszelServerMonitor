@@ -123,41 +123,62 @@ jobs:
       - name: Unit tests
         run: ./gradlew :app:testDebugUnitTest
 
-      - name: Build unsigned release APK
-        run: ./gradlew :app:assembleRelease
-
-      - name: Sign APK
+      - name: Decode keystore
         env:
-          VERSION_NAME: ${{ steps.version.outputs.VERSION_NAME }}
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "${RUNNER_TEMP}/release.jks"
+
+      # AGP signs the APK itself (signingConfig in app/build.gradle.kts). Do not zipalign or
+      # re-sign it afterwards: that changes the zip padding and breaks F-Droid's reproducible
+      # build check, which rebuilds the APK and compares it with this one.
+      # Both tasks in one invocation: they share the same R8 task for the release build type,
+      # so the APK (GitHub/F-Droid) and the AAB (Play) come from a single minification pass
+      # and the mapping file below applies to both.
+      - name: Build signed release APK and AAB
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/release.jks
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew :app:assembleRelease :app:bundleRelease
+
+      - name: Check and rename artifacts
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.VERSION_NAME }}
         run: |
           set -euo pipefail
-          src=app/build/outputs/apk/release/app-release-unsigned.apk
+          rm -f "${RUNNER_TEMP}/release.jks"
+          src=app/build/outputs/apk/release/app-release.apk
           if [ ! -f "$src" ]; then
-            echo "::error::Expected APK not found: $src"
+            echo "::error::Expected signed APK not found: $src (an unsigned build means the KEYSTORE_* secrets were not picked up)"
             ls -R app/build/outputs/apk || true
             exit 1
           fi
 
-          build_tools="${ANDROID_HOME}/build-tools/$(ls "${ANDROID_HOME}/build-tools" | grep -E '^[0-9.]+$' | sort -V | tail -n 1)"
-          keystore="${RUNNER_TEMP}/release.jks"
-          aligned="${RUNNER_TEMP}/aligned.apk"
           out="beszel-server-monitor-${VERSION_NAME}.apk"
-          trap 'rm -f "$keystore"' EXIT
-
-          echo "$KEYSTORE_BASE64" | base64 -d > "$keystore"
-          "$build_tools/zipalign" -p -f 4 "$src" "$aligned"
-          "$build_tools/apksigner" sign \
-            --ks "$keystore" \
-            --ks-key-alias "$KEY_ALIAS" \
-            --ks-pass env:KEYSTORE_PASSWORD \
-            --key-pass env:KEY_PASSWORD \
-            --out "$out" \
-            "$aligned"
+          cp "$src" "$out"
+          build_tools="${ANDROID_HOME}/build-tools/$(ls "${ANDROID_HOME}/build-tools" | grep -E '^[0-9.]+$' | sort -V | tail -n 1)"
           "$build_tools/apksigner" verify --verbose --print-certs "$out"
+
+          # Unlike the APK, an unsigned bundle keeps the same file name, so the signing check is the
+          # APK one above: both come from the same signingConfig.
+          aab_src=app/build/outputs/bundle/release/app-release.aab
+          if [ ! -f "$aab_src" ]; then
+            echo "::error::Expected release AAB not found: $aab_src"
+            ls -R app/build/outputs/bundle || true
+            exit 1
+          fi
+          cp "$aab_src" "beszel-server-monitor-${VERSION_NAME}.aab"
+
+          # Play Console needs it to deobfuscate the crash reports of the R8-minified build.
+          mapping_src=app/build/outputs/mapping/release/mapping.txt
+          if [ ! -f "$mapping_src" ]; then
+            echo "::error::Expected R8 mapping file not found: $mapping_src"
+            exit 1
+          fi
+          cp "$mapping_src" "mapping-${VERSION_NAME}.txt"
 
       - name: Upload dry run artifacts
         if: ${{ inputs.dry_run }}
@@ -166,8 +187,24 @@ jobs:
           name: dry-run-v${{ steps.version.outputs.VERSION_NAME }}
           path: |
             beszel-server-monitor-${{ steps.version.outputs.VERSION_NAME }}.apk
+            beszel-server-monitor-${{ steps.version.outputs.VERSION_NAME }}.aab
+            mapping-${{ steps.version.outputs.VERSION_NAME }}.txt
             RELEASE_NOTES.md
+            fastlane/metadata/android/en-US/changelogs/${{ steps.version.outputs.VERSION_CODE }}.txt
           retention-days: 14
+
+      # The AAB is signed with the upload key and is only usable by Play Console, so it is kept as a
+      # workflow artifact rather than attached to the public GitHub release (where users would
+      # download a file they cannot install).
+      - name: Upload Play bundle
+        if: ${{ !inputs.dry_run }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: play-bundle-v${{ steps.version.outputs.VERSION_NAME }}
+          path: |
+            beszel-server-monitor-${{ steps.version.outputs.VERSION_NAME }}.aab
+            mapping-${{ steps.version.outputs.VERSION_NAME }}.txt
+          retention-days: 90
 
       - name: Dry run summary
         if: ${{ inputs.dry_run }}
@@ -175,6 +212,7 @@ jobs:
           {
             echo "## Dry run"
             echo "Would publish **v${{ steps.version.outputs.VERSION_NAME }}** (versionCode ${{ steps.version.outputs.VERSION_CODE }})."
+            echo "APK, Play AAB, mapping file, release notes and the draft changelog are attached to this run."
             echo
             cat RELEASE_NOTES.md
           } >> "$GITHUB_STEP_SUMMARY"
@@ -194,5 +232,6 @@ jobs:
         run: |
           gh release create "v${VERSION_NAME}" \
             "beszel-server-monitor-${VERSION_NAME}.apk" \
+            "mapping-${VERSION_NAME}.txt" \
             --title "v${VERSION_NAME}" \
             --notes-file RELEASE_NOTES.md
