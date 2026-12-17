@@ -1,0 +1,3 @@
+Other
+- Add Obtainium badge to readme (#10)
+- Fix for f droid reproducible build (#11)
