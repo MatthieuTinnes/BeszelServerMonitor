@@ -1,0 +1,3 @@
+Other
+- F-droid reproducible and play store CI
+- Update github workflow runner (#12)
