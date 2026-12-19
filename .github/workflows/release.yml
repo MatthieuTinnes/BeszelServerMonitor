@@ -46,7 +46,7 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -55,7 +55,7 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
         with:
           validate-wrappers: true
 
@@ -182,7 +182,7 @@ jobs:
 
       - name: Upload dry run artifacts
         if: ${{ inputs.dry_run }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dry-run-v${{ steps.version.outputs.VERSION_NAME }}
           path: |
@@ -198,7 +198,7 @@ jobs:
       # download a file they cannot install).
       - name: Upload Play bundle
         if: ${{ !inputs.dry_run }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: play-bundle-v${{ steps.version.outputs.VERSION_NAME }}
           path: |
