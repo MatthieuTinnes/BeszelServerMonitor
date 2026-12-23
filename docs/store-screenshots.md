@@ -90,11 +90,12 @@ than starting a new release.
    **release apps to testing tracks** (AAB).
 3. GitHub → **Settings → Secrets and variables → Actions**: add the JSON key's content as
    `PLAY_SERVICE_ACCOUNT_JSON`.
-4. Play Console → **Testing → Closed testing**: create and roll out a first release with the AAB of
-   a Release run (`play-bundle-v…` artifact). `supply` looks for a release on the track set by
-   `PLAY_TRACK` in the listing workflow, even though it only sends images, and fails if there is
-   none. As long as nothing was rolled out, Google also refuses the releases sent by `Play Store
-   release`.
+4. Send a first version: cut a release, or run `Play Store release` by hand with *validate only*
+   unticked. Google only takes draft releases until the app has been released once, so the workflow
+   sends it as a **draft**. Finish the app setup in Play Console, then roll the draft out from
+   **Testing → Closed testing**. Later versions go to testers without this step. `Play Store
+   listing` needs this first release too: `supply` looks for one on the track set by `PLAY_TRACK`,
+   even though it only sends images, and fails if there is none.
 5. Run `Play Store listing` by hand with *validate only* ticked to check the setup.
 
 Without the secret, both workflows are skipped with a notice instead of failing. The app must
