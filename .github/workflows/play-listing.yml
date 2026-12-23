@@ -3,7 +3,7 @@ name: Play Store listing
 # Uploads the store screenshots and graphics in fastlane/metadata/android/<locale>/images/ to the
 # Google Play listing with fastlane supply. Texts, changelogs and app bundles are left alone:
 # play-release.yml sends the AAB and its changelog, and the listing texts are still edited in Play
-# Console.
+# Console, except when a manual run asks to send those of one locale to create its listing.
 # Setup (service account, secret): docs/store-screenshots.md.
 
 on:
@@ -18,6 +18,12 @@ on:
         required: true
         type: boolean
         default: true
+      texts_locale:
+        description: "Also send the texts of this locale: creates its listing, or replaces its texts in Play Console"
+        required: true
+        type: choice
+        options: [none, fr-FR, en-US]
+        default: none
 
 permissions:
   contents: read
@@ -67,9 +73,24 @@ jobs:
         if: steps.credentials.outputs.configured == 'true'
         run: gem install fastlane --version "$FASTLANE_VERSION" --no-document
 
+      # supply either sends the texts of every locale or none. It saves a locale without text files
+      # with its current texts, so only leave it the files of the requested one.
+      - name: Prepare metadata
+        if: steps.credentials.outputs.configured == 'true'
+        env:
+          TEXTS_LOCALE: ${{ inputs.texts_locale || 'none' }}
+        run: |
+          set -euo pipefail
+          cp -r fastlane/metadata/android "${RUNNER_TEMP}/play-metadata"
+          cd "${RUNNER_TEMP}/play-metadata"
+          find . -mindepth 2 -maxdepth 2 -name '*.txt' -not -path "./$TEXTS_LOCALE/*" -delete
+          echo "Texts to send:"
+          find . -mindepth 2 -maxdepth 2 -name '*.txt'
+
       - name: Upload screenshots and graphics
         if: steps.credentials.outputs.configured == 'true'
         env:
+          SKIP_TEXTS: ${{ (inputs.texts_locale || 'none') == 'none' }}
           SUPPLY_JSON_KEY_DATA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           # A push to main publishes; a manual run validates only unless told otherwise.
           VALIDATE_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.validate_only || false }}
@@ -80,11 +101,11 @@ jobs:
           # sync_image_upload compares checksums and only sends the images that changed.
           fastlane supply \
             --package_name "$PACKAGE_NAME" \
-            --metadata_path fastlane/metadata/android \
+            --metadata_path "${RUNNER_TEMP}/play-metadata" \
             --track "$PLAY_TRACK" \
             --skip_upload_apk true \
             --skip_upload_aab true \
-            --skip_upload_metadata true \
+            --skip_upload_metadata "$SKIP_TEXTS" \
             --skip_upload_changelogs true \
             --sync_image_upload true \
             --validate_only "$VALIDATE_ONLY"

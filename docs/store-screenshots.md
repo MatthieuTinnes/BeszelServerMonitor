@@ -77,6 +77,11 @@ Google checks the changes without publishing anything. Untick it to publish. `Pl
 asks for the version to send, which must be a released one whose `play-bundle-v…` artifact has not
 expired (90 days). Google refuses a version code it already has, so a version can't be sent twice.
 
+`Play Store listing` fails with *Listing for language 'fr-FR' not found* when Google doesn't have
+the listing of a locale yet, which is also the case while it is only a draft in Play Console. Run it
+by hand with *texts_locale* set to that locale: it creates the listing with the texts of the
+repository, along with its images. The texts of the other locales are left alone.
+
 If the Play upload fails during a release, the GitHub release is already out: fix the cause, then
 use *Re-run failed jobs* on that run, or run `Play Store release` by hand for that version, rather
 than starting a new release.
@@ -99,4 +104,4 @@ than starting a new release.
 5. Run `Play Store listing` by hand with *validate only* ticked to check the setup.
 
 Without the secret, both workflows are skipped with a notice instead of failing. The app must
-already exist in Play Console, with both `fr-FR` and `en-US` as languages of its listing.
+already exist in Play Console, with `en-US` as the default language of its listing.
