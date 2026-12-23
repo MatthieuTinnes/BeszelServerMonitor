@@ -193,7 +193,7 @@ fun SettingsScreen(session: Session) {
 
         // Hub and account
         BentoCard(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), background = bento.hero, padding = PaddingValues(18.dp)) {
-            Text(vm.hubHost, style = BentoType.title(17.sp), color = bento.heroInk)
+            Text(if (session.isDemo) stringResource(R.string.demo_hub) else vm.hubHost, style = BentoType.title(17.sp), color = bento.heroInk)
             Text(
                 listOfNotNull(
                     session.email.ifBlank { null },
@@ -204,6 +204,9 @@ fun SettingsScreen(session: Session) {
                 color = bento.heroMute,
                 modifier = Modifier.padding(top = 2.dp),
             )
+            if (session.isDemo) {
+                Text(stringResource(R.string.demo_notice), style = BentoType.small, color = bento.heroMute, modifier = Modifier.padding(top = 8.dp))
+            }
             Spacer(Modifier.height(14.dp))
             Row(
                 Modifier
@@ -291,9 +294,11 @@ fun SettingsScreen(session: Session) {
         Section(stringResource(R.string.settings_notifications))
         NotificationsCard(settings.notifications) { scope.launch { vm.store.setNotifications(it) } }
 
-        // Security
-        Section(stringResource(R.string.settings_security))
-        BiometricCard(vm, session.email)
+        // Security. The demo has no password worth saving, and must not touch the one of a real hub.
+        if (!session.isDemo) {
+            Section(stringResource(R.string.settings_security))
+            BiometricCard(vm, session.email)
+        }
 
         // About
         Section(stringResource(R.string.settings_about))

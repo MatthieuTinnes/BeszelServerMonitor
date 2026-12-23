@@ -3,6 +3,7 @@ package app.matthieu.beszelservermonitor
 import android.app.Application
 import app.matthieu.beszelservermonitor.data.BeszelRepository
 import app.matthieu.beszelservermonitor.data.SessionState
+import app.matthieu.beszelservermonitor.data.demo.DemoInterceptor
 import app.matthieu.beszelservermonitor.data.local.BiometricVault
 import app.matthieu.beszelservermonitor.data.local.SessionStore
 import app.matthieu.beszelservermonitor.data.remote.PocketBaseClient
@@ -25,6 +26,7 @@ class AppContainer(app: Application) {
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
+        .addInterceptor(DemoInterceptor())
         .build()
     val pb = PocketBaseClient(http)
     val realtime = RealtimeClient(pb, appScope)

@@ -1,5 +1,6 @@
 package app.matthieu.beszelservermonitor.data
 
+import app.matthieu.beszelservermonitor.data.demo.DemoHub
 import app.matthieu.beszelservermonitor.data.local.BiometricVault
 import app.matthieu.beszelservermonitor.data.local.SavedCredential
 import app.matthieu.beszelservermonitor.data.local.Session
@@ -89,6 +90,8 @@ class BeszelRepository(
     // ---- Auth ----------------------------------------------------------------------------
 
     suspend fun restore() {
+        // The demo is only in memory: a recreated activity (rotation, new language) must keep it.
+        if (isDemo) return
         val saved = store.load()
         if (saved == null) {
             _session.value = SessionState.LoggedOut
@@ -113,6 +116,9 @@ class BeszelRepository(
      * Signs in with [password]. Once the hub accepts it, and before the app leaves the login
      * screen, [credential] says what to do with the biometric credential: it may show the
      * biometric prompt to seal the password.
+     *
+     * A demo session is not stored: it ends with the process, and leaves the last hub, e-mail
+     * and biometric credential of the login form as they were.
      */
     suspend fun login(
         hubUrl: String,
@@ -130,11 +136,19 @@ class BeszelRepository(
         )
         pb.token = auth.token
         val session = Session(pb.baseUrl.toString(), auth.token, auth.record.email.ifBlank { email.trim() }, auth.record.role)
-        store.save(session)
-        applyCredential(credential(), session.hubUrl, email.trim())
+        if (!session.isDemo) {
+            store.save(session)
+            applyCredential(credential(), session.hubUrl, email.trim())
+        }
         _expired.value = false
         _session.value = SessionState.LoggedIn(session)
     }
+
+    /** Signs in to the hub built into the app, which needs no server nor network. */
+    suspend fun loginToDemo() = login(DemoHub.URL, DemoHub.EMAIL, DemoHub.PASSWORD)
+
+    /** True while signed in to the [DemoHub]. */
+    val isDemo: Boolean get() = (_session.value as? SessionState.LoggedIn)?.session?.isDemo == true
 
     /**
      * Turns biometric sign-in on for the signed-in account: checks [password] with the hub

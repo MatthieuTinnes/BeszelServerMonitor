@@ -122,6 +122,7 @@ class FleetViewModel(private val repo: BeszelRepository, private val store: Sess
     }
 
     val hubHost: String get() = repo.hubHost
+    val isDemo: Boolean get() = repo.isDemo
 
     fun refresh(pull: Boolean = false) {
         viewModelScope.launch { load(pull) }
@@ -239,7 +240,7 @@ fun FleetScreen(onSystem: (String) -> Unit, onAlerts: () -> Unit, onContainers: 
                 val updated = state.lastUpdate?.let { stringResource(R.string.fleet_updated, Format.since(it, now)) }
                 ScreenTitle(
                     title = stringResource(R.string.fleet_title),
-                    subtitle = listOfNotNull(vm.hubHost.ifBlank { null }, updated).joinToString(" · "),
+                    subtitle = listOfNotNull(if (vm.isDemo) stringResource(R.string.demo_hub) else vm.hubHost.ifBlank { null }, updated).joinToString(" · "),
                     trailing = if (state.systems.isEmpty()) null else ({
                         val list = prefs.view == FleetView.LIST
                         SquareIconButton(

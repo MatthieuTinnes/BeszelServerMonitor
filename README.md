@@ -34,13 +34,14 @@ Get it from <a href="https://github.com/MatthieuTinnes/BeszelServerMonitor/relea
 - **Alerts**: active alerts, history, and editing of the hub's alert rules (Beszel 0.18.7+).
 - **Notifications**: optional background checks for systems going down and alerts firing or
   resolving.
+- **Demo**: "Try the demo" on the login screen opens a made-up homelab, with no hub nor network.
 - Light and dark themes, four accent colours, °C/°F and bytes/bits units, English and French.
 
 The app talks to your hub and nothing else: no account of ours, no ads, no trackers. It signs in
 with the hub's email and password, over HTTPS or plain HTTP on a LAN.
 
 > Beszel Monitor is an independent client: it is not affiliated with the Beszel project and needs
-> a running Beszel hub (0.21 tested).
+> a running Beszel hub (0.21 tested), except for its demo.
 
 ## Tech stack
 
@@ -57,7 +58,7 @@ with the hub's email and password, over HTTPS or plain HTTP on a LAN.
 
 - Recent Android Studio (AGP 9.5, Kotlin 2.4)
 - JDK 17+ (the JBR bundled with Android Studio works)
-- A Beszel hub to sign in to
+- A Beszel hub to sign in to, or the built-in demo
 
 ## Build
 
@@ -84,7 +85,7 @@ $env:JAVA_HOME = "<path to Android Studio>\jbr"
 ```
 app/src/main/java/app/matthieu/beszelservermonitor/
 ├── data/          BeszelRepository, hub records (model/), PocketBase client and realtime (remote/),
-│                  session and settings store (local/)
+│                  session and settings store (local/), built-in demo hub (demo/)
 ├── notify/        Background checks (WorkManager) and notifications
 └── ui/            Compose screens and ViewModels, by feature
     ├── screens/fleet/       Fleet (home)
