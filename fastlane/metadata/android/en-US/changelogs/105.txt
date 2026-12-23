@@ -1,0 +1,5 @@
+Features
+- Add demo mode (#13)
+Other
+- Upload store screenshots to the Play listing (#14)
+- Correct the store password claim and drop the Play review notes (#15)
