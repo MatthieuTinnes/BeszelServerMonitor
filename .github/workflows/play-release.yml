@@ -1,0 +1,136 @@
+name: Play Store release
+
+# Sends the AAB built by the Release workflow to Google Play with fastlane supply, along with its R8
+# mapping file and changelog. Called by release.yml once the GitHub release is out. It can also be
+# run by hand to check the setup or to send a version again, without cutting a new release.
+# Setup (service account, secret, first release): docs/store-screenshots.md.
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: "Released version, without the leading v"
+        required: true
+        type: string
+    secrets:
+      PLAY_SERVICE_ACCOUNT_JSON:
+        required: false
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Released version to send, without the leading v (its AAB is kept for 90 days)"
+        required: true
+        type: string
+      validate_only:
+        description: "Validate only: have Google check the release without publishing it"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  PACKAGE_NAME: app.matthieu.beszelservermonitor
+  FASTLANE_VERSION: "2.241.2"
+  # Default closed testing track, same as in play-listing.yml.
+  PLAY_TRACK: alpha
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    # Shared with play-listing.yml: committing a Play edit invalidates any other one in progress.
+    concurrency:
+      group: play-listing
+      cancel-in-progress: false
+    env:
+      VERSION_NAME: ${{ inputs.version }}
+      # A release publishes; a manual run validates only unless told otherwise.
+      VALIDATE_ONLY: ${{ inputs.validate_only || false }}
+    steps:
+      - name: Check Play credentials
+        id: credentials
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid version: '$VERSION_NAME' (expected X.Y.Z)"
+            exit 1
+          fi
+          # Skipped rather than failed while the secret isn't set up, so a fork can still release.
+          if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            echo "::notice::PLAY_SERVICE_ACCOUNT_JSON is not set: Play release upload skipped (see docs/store-screenshots.md)."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The tag, not the branch: it holds the version code and changelog of this very release.
+      - name: Checkout the release tag
+        if: steps.credentials.outputs.configured == 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/v${{ inputs.version }}
+
+      # Looked up by name across runs, so that a manual run finds the bundle of an earlier release.
+      - name: Download the Play bundle
+        if: steps.credentials.outputs.configured == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run download --name "play-bundle-v${VERSION_NAME}" --dir "${RUNNER_TEMP}/play-bundle"
+
+      - name: Collect changelogs
+        if: steps.credentials.outputs.configured == 'true'
+        run: |
+          set -euo pipefail
+          version_code=$(grep -E '^VERSION_CODE=' gradle.properties | cut -d= -f2)
+          # supply sends empty release notes for every locale folder without a changelog. Only give it
+          # the locales that have one, so that Play shows the default language to the others.
+          mkdir -p "${RUNNER_TEMP}/play-metadata"
+          cd fastlane/metadata/android
+          cp --parents */changelogs/"${version_code}.txt" "${RUNNER_TEMP}/play-metadata/"
+
+      - name: Set up Ruby
+        if: steps.credentials.outputs.configured == 'true'
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+
+      - name: Install fastlane
+        if: steps.credentials.outputs.configured == 'true'
+        run: gem install fastlane --version "$FASTLANE_VERSION" --no-document
+
+      - name: Upload the bundle
+        if: steps.credentials.outputs.configured == 'true'
+        env:
+          SUPPLY_JSON_KEY_DATA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          FASTLANE_SKIP_UPDATE_CHECK: "1"
+          FASTLANE_HIDE_CHANGELOG: "1"
+        run: |
+          set -euo pipefail
+          fastlane supply \
+            --package_name "$PACKAGE_NAME" \
+            --track "$PLAY_TRACK" \
+            --release_status completed \
+            --version_name "$VERSION_NAME" \
+            --aab "${RUNNER_TEMP}/play-bundle/beszel-server-monitor-${VERSION_NAME}.aab" \
+            --mapping "${RUNNER_TEMP}/play-bundle/mapping-${VERSION_NAME}.txt" \
+            --metadata_path "${RUNNER_TEMP}/play-metadata" \
+            --skip_upload_apk true \
+            --skip_upload_metadata true \
+            --skip_upload_images true \
+            --skip_upload_screenshots true \
+            --validate_only "$VALIDATE_ONLY"
+
+      - name: Summary
+        if: steps.credentials.outputs.configured == 'true'
+        run: |
+          if [ "$VALIDATE_ONLY" = "true" ]; then
+            echo "### v${VERSION_NAME} validated only — nothing was published to Google Play" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "### v${VERSION_NAME} sent to the Google Play \`${PLAY_TRACK}\` track" >> "$GITHUB_STEP_SUMMARY"
+            echo "It reaches testers once Google has reviewed it (or once released from Play Console if managed publishing is on)." >> "$GITHUB_STEP_SUMMARY"
+          fi

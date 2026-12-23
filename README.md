@@ -105,8 +105,10 @@ Services are created once in `AppContainer` (`BeszelApp.kt`) and handed to the V
 
 Releases are built by the **Release** workflow (Actions → Release → Run workflow): it bumps
 `VERSION_NAME`/`VERSION_CODE` in `gradle.properties`, writes the release notes from the
-conventional commits (`cliff.toml`), signs the APK and publishes it as a GitHub release. A dry run
-builds everything without pushing anything.
+conventional commits (`cliff.toml`), signs the APK and publishes it as a GitHub release. It then
+sends the AAB to Google Play's closed testing track (see
+[docs/store-screenshots.md](docs/store-screenshots.md#publishing)). A dry run builds everything
+without pushing anything.
 
 ## License
 

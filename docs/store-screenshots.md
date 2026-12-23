@@ -67,19 +67,35 @@ generator and are not shipped in the APK.
   alone. Changes go live once Google has reviewed them (or once sent for publication from Play
   Console, if managed publishing is on).
 
-It can also be run by hand (Actions → Play Store listing → Run workflow). A manual run is
-**validate only** by default: Google checks the changes without publishing anything. Untick it to
-publish.
+  The app itself is sent by the `Play Store release` workflow
+  (`.github/workflows/play-release.yml`), which the Release workflow calls once the GitHub release
+  is out. It uploads the AAB, its R8 mapping file and its changelog to the closed testing track
+  (`PLAY_TRACK`). Moving a version to production is still done in Play Console.
+
+Both can also be run by hand from the Actions tab. A manual run is **validate only** by default:
+Google checks the changes without publishing anything. Untick it to publish. `Play Store release`
+asks for the version to send, which must be a released one whose `play-bundle-v…` artifact has not
+expired (90 days). Google refuses a version code it already has, so a version can't be sent twice.
+
+If the Play upload fails during a release, the GitHub release is already out: fix the cause, then
+use *Re-run failed jobs* on that run, or run `Play Store release` by hand for that version, rather
+than starting a new release.
 
 ### One-time setup
 
 1. Google Cloud: create a **service account** in a project with the Google Play Android Developer
    API enabled, and download a JSON key.
 2. Play Console → **Users and permissions**: invite the service account's email, with access to
-   this app and a single permission, the one to manage its **store presence**.
+   this app and two permissions: the one to manage its **store presence** (images) and the one to
+   **release apps to testing tracks** (AAB).
 3. GitHub → **Settings → Secrets and variables → Actions**: add the JSON key's content as
    `PLAY_SERVICE_ACCOUNT_JSON`.
-4. Run the workflow by hand with *validate only* ticked to check the setup.
+4. Play Console → **Testing → Closed testing**: create and roll out a first release with the AAB of
+   a Release run (`play-bundle-v…` artifact). `supply` looks for a release on the track set by
+   `PLAY_TRACK` in the listing workflow, even though it only sends images, and fails if there is
+   none. As long as nothing was rolled out, Google also refuses the releases sent by `Play Store
+   release`.
+5. Run `Play Store listing` by hand with *validate only* ticked to check the setup.
 
-Without the secret, the workflow is skipped with a notice instead of failing. The app must already
-exist in Play Console, with both `fr-FR` and `en-US` as languages of its listing.
+Without the secret, both workflows are skipped with a notice instead of failing. The app must
+already exist in Play Console, with both `fr-FR` and `en-US` as languages of its listing.
