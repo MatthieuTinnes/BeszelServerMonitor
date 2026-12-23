@@ -1,8 +1,9 @@
 name: Play Store listing
 
 # Uploads the store screenshots and graphics in fastlane/metadata/android/<locale>/images/ to the
-# Google Play listing with fastlane supply. Texts, changelogs and app bundles are left alone: the
-# release workflow builds the AAB, and the listing texts are still edited in Play Console.
+# Google Play listing with fastlane supply. Texts, changelogs and app bundles are left alone:
+# play-release.yml sends the AAB and its changelog, and the listing texts are still edited in Play
+# Console.
 # Setup (service account, secret): docs/store-screenshots.md.
 
 on:
@@ -28,6 +29,10 @@ concurrency:
 env:
   PACKAGE_NAME: app.matthieu.beszelservermonitor
   FASTLANE_VERSION: "2.241.2"
+  # supply needs exactly one release on this track, even to send images only: it fails with "Could
+  # not find release for version code ''" otherwise. The release itself is not modified. The default,
+  # production, has none until the app is published. alpha is the default closed testing track.
+  PLAY_TRACK: alpha
 
 jobs:
   upload:
@@ -76,6 +81,7 @@ jobs:
           fastlane supply \
             --package_name "$PACKAGE_NAME" \
             --metadata_path fastlane/metadata/android \
+            --track "$PLAY_TRACK" \
             --skip_upload_apk true \
             --skip_upload_aab true \
             --skip_upload_metadata true \

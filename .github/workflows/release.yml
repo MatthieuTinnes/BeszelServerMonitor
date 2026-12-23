@@ -23,6 +23,8 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
+    outputs:
+      version_name: ${{ steps.version.outputs.VERSION_NAME }}
     steps:
       - name: Require main for a real release
         if: ${{ !inputs.dry_run && github.ref != 'refs/heads/main' }}
@@ -193,9 +195,9 @@ jobs:
             fastlane/metadata/android/en-US/changelogs/${{ steps.version.outputs.VERSION_CODE }}.txt
           retention-days: 14
 
-      # The AAB is signed with the upload key and is only usable by Play Console, so it is kept as a
-      # workflow artifact rather than attached to the public GitHub release (where users would
-      # download a file they cannot install).
+      # The AAB is signed with the upload key and is only usable by Google Play, so it is kept as a
+      # workflow artifact, which play-release.yml sends to Play, rather than attached to the public
+      # GitHub release (where users would download a file they cannot install).
       - name: Upload Play bundle
         if: ${{ !inputs.dry_run }}
         uses: actions/upload-artifact@v7
@@ -235,3 +237,17 @@ jobs:
             "mapping-${VERSION_NAME}.txt" \
             --title "v${VERSION_NAME}" \
             --notes-file RELEASE_NOTES.md
+
+  # A separate job, so that a failed Play upload can be re-run on its own: by then the tag and the
+  # GitHub release are already out.
+  play:
+    needs: release
+    if: ${{ !inputs.dry_run }}
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/play-release.yml
+    with:
+      version: ${{ needs.release.outputs.version_name }}
+    secrets:
+      PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
