@@ -29,4 +29,4 @@ Beszel Monitor est un client indépendant pour Beszel (https://beszel.dev), un h
 Logiciel libre et open source, sous licence GNU GPL v3.
 
 AUTORISATIONS
-Accès au réseau, uniquement pour joindre le hub auquel vous vous connectez. Notifications, demandées seulement quand vous activez les vérifications en arrière-plan. La connexion biométrique est facultative : votre mot de passe est scellé par le keystore de l'appareil et ne quitte jamais votre téléphone.
+Accès au réseau, uniquement pour joindre le hub auquel vous vous connectez. Notifications, demandées seulement quand vous activez les vérifications en arrière-plan. La connexion biométrique est facultative : votre mot de passe est chiffré sur l'appareil et n'est envoyé qu'à votre hub.

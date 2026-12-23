@@ -29,4 +29,4 @@ Beszel Monitor is an independent client for Beszel (https://beszel.dev), a light
 Free and open source software, licensed under the GNU GPL v3.
 
 PERMISSIONS
-Network access, only to reach the hub you sign in to. Notifications, requested only when you turn on background checks. Biometric sign-in is optional: your password is sealed by your device's keystore and never leaves your phone.
+Network access, only to reach the hub you sign in to. Notifications, requested only when you turn on background checks. Biometric sign-in is optional: your password is encrypted on your device and only ever sent to your hub.
