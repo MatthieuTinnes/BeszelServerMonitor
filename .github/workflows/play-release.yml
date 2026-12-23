@@ -104,6 +104,7 @@ jobs:
         run: gem install fastlane --version "$FASTLANE_VERSION" --no-document
 
       - name: Upload the bundle
+        id: supply
         if: steps.credentials.outputs.configured == 'true'
         env:
           SUPPLY_JSON_KEY_DATA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
@@ -111,25 +112,45 @@ jobs:
           FASTLANE_HIDE_CHANGELOG: "1"
         run: |
           set -euo pipefail
-          fastlane supply \
-            --package_name "$PACKAGE_NAME" \
-            --track "$PLAY_TRACK" \
-            --release_status completed \
-            --version_name "$VERSION_NAME" \
-            --aab "${RUNNER_TEMP}/play-bundle/beszel-server-monitor-${VERSION_NAME}.aab" \
-            --mapping "${RUNNER_TEMP}/play-bundle/mapping-${VERSION_NAME}.txt" \
-            --metadata_path "${RUNNER_TEMP}/play-metadata" \
-            --skip_upload_apk true \
-            --skip_upload_metadata true \
-            --skip_upload_images true \
-            --skip_upload_screenshots true \
-            --validate_only "$VALIDATE_ONLY"
+          log="${RUNNER_TEMP}/supply.log"
+          upload() {
+            fastlane supply \
+              --package_name "$PACKAGE_NAME" \
+              --track "$PLAY_TRACK" \
+              --release_status "$1" \
+              --version_name "$VERSION_NAME" \
+              --aab "${RUNNER_TEMP}/play-bundle/beszel-server-monitor-${VERSION_NAME}.aab" \
+              --mapping "${RUNNER_TEMP}/play-bundle/mapping-${VERSION_NAME}.txt" \
+              --metadata_path "${RUNNER_TEMP}/play-metadata" \
+              --skip_upload_apk true \
+              --skip_upload_metadata true \
+              --skip_upload_images true \
+              --skip_upload_screenshots true \
+              --validate_only "$VALIDATE_ONLY" 2>&1 | tee "$log"
+          }
+
+          # Until a first release has been rolled out and approved, the app itself is a draft and
+          # Google only takes draft releases, to be rolled out from Play Console. The refused edit is
+          # not committed, so the same version code can be sent again.
+          status=completed
+          if ! upload "$status"; then
+            grep -qF "Only releases with status draft may be created on draft app" "$log" || exit 1
+            echo "::warning::The app is still a draft on Google Play: sending v${VERSION_NAME} as a draft release, to be rolled out from Play Console."
+            status=draft
+            upload "$status"
+          fi
+          echo "status=${status}" >> "$GITHUB_OUTPUT"
 
       - name: Summary
         if: steps.credentials.outputs.configured == 'true'
+        env:
+          RELEASE_STATUS: ${{ steps.supply.outputs.status }}
         run: |
           if [ "$VALIDATE_ONLY" = "true" ]; then
             echo "### v${VERSION_NAME} validated only — nothing was published to Google Play" >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$RELEASE_STATUS" = "draft" ]; then
+            echo "### v${VERSION_NAME} sent to the Google Play \`${PLAY_TRACK}\` track as a draft" >> "$GITHUB_STEP_SUMMARY"
+            echo "The app was never released on Google Play: roll this release out from Play Console." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "### v${VERSION_NAME} sent to the Google Play \`${PLAY_TRACK}\` track" >> "$GITHUB_STEP_SUMMARY"
             echo "It reaches testers once Google has reviewed it (or once released from Play Console if managed publishing is on)." >> "$GITHUB_STEP_SUMMARY"
