@@ -131,6 +131,11 @@ class LoginViewModel(private val repo: BeszelRepository, private val store: Sess
         }
     }
 
+    /** Opens the built-in demo. */
+    suspend fun demoSignIn() {
+        if (!loading) attempt { repo.loginToDemo() }
+    }
+
     /** Opens the saved password with the biometric prompt and signs in with it. */
     suspend fun biometricSignIn(unlocker: BiometricUnlocker, prompt: PromptText) {
         val saved = credential ?: return
@@ -332,7 +337,15 @@ fun LoginScreen() {
                 }
             }
             if (vm.canUseBiometric && unlocker != null) {
-                vm.credential?.let { saved -> BiometricButton(saved) { biometricSignIn() } }
+                vm.credential?.let { saved ->
+                    OutlineButton(
+                        stringResource(R.string.login_bio_button),
+                        "${saved.email} · ${saved.hubUrl.removePrefix("https://").removePrefix("http://").trimEnd('/')}",
+                    ) { biometricSignIn() }
+                }
+            }
+            OutlineButton(stringResource(R.string.login_demo), stringResource(R.string.login_demo_desc)) {
+                scope.launch { vm.demoSignIn() }
             }
             Text(stringResource(R.string.login_footer), style = BentoType.small, color = bento.mute, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
         }
@@ -364,9 +377,9 @@ private fun BiometricBox(checked: Boolean, onChange: (Boolean) -> Unit) {
     }
 }
 
-/** Sign-in with the saved password, for [saved]'s account. */
+/** Another way in than the form: its [title] and, below, what it opens. */
 @Composable
-private fun BiometricButton(saved: SavedCredential, onClick: () -> Unit) {
+private fun OutlineButton(title: String, detail: String, onClick: () -> Unit) {
     val bento = LocalBento.current
     Column(
         Modifier
@@ -377,9 +390,9 @@ private fun BiometricButton(saved: SavedCredential, onClick: () -> Unit) {
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(stringResource(R.string.login_bio_button), style = BentoType.title(), color = bento.ink)
+        Text(title, style = BentoType.title(), color = bento.ink)
         Text(
-            "${saved.email} · ${saved.hubUrl.removePrefix("https://").removePrefix("http://").trimEnd('/')}",
+            detail,
             style = BentoType.small,
             color = bento.mute,
             maxLines = 1,

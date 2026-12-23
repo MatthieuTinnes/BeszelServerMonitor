@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import app.matthieu.beszelservermonitor.data.demo.DemoHub
 import app.matthieu.beszelservermonitor.notify.MonitorSnapshot
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -27,7 +28,10 @@ data class Session(
     val token: String,
     val email: String,
     val role: String,
-)
+) {
+    /** Signed in to the built-in [DemoHub]: made-up data, and nothing is saved. */
+    val isDemo: Boolean get() = hubUrl == DemoHub.URL
+}
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 

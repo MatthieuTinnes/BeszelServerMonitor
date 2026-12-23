@@ -50,7 +50,8 @@ Everything lives in `app/src/test/java/app/matthieu/beszelservermonitor/storescr
 - `StoreScreenshotsTest.kt` — the order of the screenshots, the screen(s) shown in each one, their
   theme and accent, and the background.
 - `StoreFrame.kt` — the layout: frame, typography, device, status bar, banner.
-- `FakeHub.kt` — the fake data: systems, containers, services, disks, alerts, generated stats.
+- `FakeHub.kt` — serves the app's built-in demo hub over HTTP. The fake data itself (systems,
+  containers, services, disks, alerts, generated stats) is in the app: `data/demo/DemoData.kt`.
 
 The Manrope fonts (`app/src/test/resources/store-fonts/`, OFL license) are only used by the
 generator and are not shipped in the APK.

@@ -41,6 +41,10 @@
     <string name="bio_prompt_skip">Not now</string>
     <string name="bio_prompt_open">Unlock the password saved for %1$s</string>
     <string name="bio_prompt_use_password">Use password</string>
+    <string name="login_demo">Try the demo</string>
+    <string name="login_demo_desc">Sample data, no hub needed</string>
+    <string name="demo_hub">Demo hub</string>
+    <string name="demo_notice">Sample data: none of these systems exist. Sign out to connect your own hub.</string>
     <string name="login_footer">OAuth / OIDC sign-in and multiple hubs will come in a later version.</string>
 
     <!-- Fleet -->
