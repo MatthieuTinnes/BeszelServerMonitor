@@ -55,10 +55,12 @@ import app.matthieu.beszelservermonitor.ui.WhileVisible
 import app.matthieu.beszelservermonitor.ui.appViewModel
 import app.matthieu.beszelservermonitor.ui.components.BentoCard
 import app.matthieu.beszelservermonitor.ui.components.ChipRow
+import app.matthieu.beszelservermonitor.ui.components.CountTitle
 import app.matthieu.beszelservermonitor.ui.components.DetailHeader
 import app.matthieu.beszelservermonitor.ui.components.EmptyCard
 import app.matthieu.beszelservermonitor.ui.components.ErrorCard
 import app.matthieu.beszelservermonitor.ui.components.Loading
+import app.matthieu.beszelservermonitor.ui.components.MetaText
 import app.matthieu.beszelservermonitor.ui.components.StatusDot
 import app.matthieu.beszelservermonitor.ui.components.TextSheet
 import app.matthieu.beszelservermonitor.ui.components.UsageBar
@@ -201,7 +203,7 @@ fun DisksScreen(systemId: String, initialTab: Int, onBack: () -> Unit) {
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            DetailHeader(stringResource(R.string.disks_title), state.system?.name, onBack)
+            DetailHeader(stringResource(R.string.disks_title), listOfNotNull(state.system?.name), onBack)
             ChipRow(tabs, tab, { tab = it }, Modifier.padding(horizontal = 16.dp))
             when {
                 state.loading -> Box(Modifier.height(300.dp)) { Loading() }
@@ -267,13 +269,13 @@ private fun DisksTab(state: DisksState, onSmart: (SmartDeviceRecord) -> Unit) {
                     Icon(BentoIcons.Chevron, contentDescription = open, tint = fg, modifier = Modifier.size(16.dp))
                 }
                 Spacer(Modifier.height(4.dp))
-                Text(
+                MetaText(
                     listOfNotNull(
                         d.model.ifBlank { null },
                         d.capacity.takeIf { it > 0 }?.let { Format.bytes(it) },
                         d.hours.takeIf { it > 0 }?.let { stringResource(R.string.smart_hours, it) },
                         d.cycles.takeIf { it > 0 }?.let { stringResource(R.string.smart_cycles, it) },
-                    ).joinToString(" · "),
+                    ),
                     style = BentoType.small,
                     color = fg,
                 )
@@ -297,8 +299,8 @@ private fun DisksTab(state: DisksState, onSmart: (SmartDeviceRecord) -> Unit) {
             if (i > 0) Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(mount, style = BentoType.smallStrong, color = bento.ink, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    Format.pct(pct) + (if (total > 0) " · " + Format.bytes(total * 1024 * 1024 * 1024) else ""),
+                MetaText(
+                    listOfNotNull(Format.pct(pct), total.takeIf { it > 0 }?.let { Format.bytes(it * 1024 * 1024 * 1024) }),
                     style = BentoType.small,
                     color = bento.mute,
                 )
@@ -315,8 +317,11 @@ private fun DisksTab(state: DisksState, onSmart: (SmartDeviceRecord) -> Unit) {
     if (stats != null) {
         SectionTitle(stringResource(R.string.disks_io))
         BentoCard(Modifier.fillMaxWidth(), radius = 22.dp, padding = PaddingValues(16.dp)) {
-            Text(
-                stringResource(R.string.tile_disk_sub, Format.diskRate(stats.diskReadBps), Format.diskRate(stats.diskWriteBps)),
+            MetaText(
+                listOf(
+                    stringResource(R.string.tile_disk_read, Format.diskRate(stats.diskReadBps)),
+                    stringResource(R.string.tile_disk_write, Format.diskRate(stats.diskWriteBps)),
+                ),
                 style = BentoType.body,
                 color = bento.ink,
             )
@@ -351,7 +356,7 @@ private fun ServicesTab(
                 ServiceFilter.FAILED -> R.string.services_filter_failed
                 ServiceFilter.INACTIVE -> R.string.services_filter_inactive
             }
-            Chip(stringResource(label, count), f == controls.filter, { onFilter(f) })
+            Chip(stringResource(label), f == controls.filter, { onFilter(f) }, count = count)
         }
         val sortLabels = ServiceSort.entries.map {
             it to stringResource(
@@ -388,7 +393,7 @@ private fun ServicesTab(
     }
     val others = shown.filter { it.state != ServiceState.FAILED }
     if (others.isEmpty()) return
-    SectionTitle(stringResource(R.string.services_count, others.size))
+    CountTitle(stringResource(R.string.services_count), others.size, Modifier.padding(start = 4.dp, top = 6.dp))
     BentoCard(Modifier.fillMaxWidth(), radius = 22.dp, padding = PaddingValues(vertical = 6.dp)) {
         others.forEachIndexed { i, s ->
             if (i > 0) HorizontalDivider(color = bento.track, modifier = Modifier.padding(horizontal = 16.dp))
@@ -409,11 +414,11 @@ private fun ServicesTab(
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(s.name, style = BentoType.smallStrong, color = bento.ink, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
+                MetaText(
                     listOfNotNull(
                         s.cpu.takeIf { it > 0 }?.let { Format.pct(it) },
                         s.memory.takeIf { it > 0 }?.let { Format.bytes(it) },
-                    ).joinToString(" · "),
+                    ),
                     style = BentoType.small,
                     color = bento.mute,
                 )

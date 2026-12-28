@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,10 +20,13 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
@@ -62,9 +66,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.matthieu.beszelservermonitor.R
 import app.matthieu.beszelservermonitor.ui.theme.BentoType
@@ -127,6 +136,78 @@ fun StatusDot(color: Color, size: Dp = 8.dp) {
     Box(Modifier.size(size).clip(CircleShape).background(color))
 }
 
+private const val META_RULE = "rule"
+
+/**
+ * One line of short facts ("Debian 12 | 8 c | up 3 d") set apart by a thin vertical rule. The rule is
+ * drawn in the text's own colour, scales with it, and is read as a comma by screen readers.
+ */
+@Composable
+fun MetaText(
+    parts: List<String>,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+    maxLines: Int = Int.MAX_VALUE,
+) {
+    val rule = InlineTextContent(Placeholder(1.em, 1.em, PlaceholderVerticalAlign.TextCenter)) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(Modifier.width(1.dp).fillMaxHeight(0.85f).background(color.copy(alpha = 0.45f)))
+        }
+    }
+    Text(
+        buildAnnotatedString {
+            parts.filter { it.isNotBlank() }.forEachIndexed { i, part ->
+                if (i > 0) {
+                    // Word joiner: a line that wraps breaks after the rule, never before it.
+                    append('\u2060')
+                    appendInlineContent(META_RULE, ", ")
+                }
+                append(part)
+            }
+        },
+        modifier = modifier,
+        style = style,
+        color = color,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+        inlineContent = mapOf(META_RULE to rule),
+    )
+}
+
+/** Small pill with a number, after the chip or heading it counts. */
+@Composable
+fun CountBadge(
+    count: Int,
+    modifier: Modifier = Modifier,
+    background: Color = LocalBento.current.track,
+    color: Color = LocalBento.current.ink,
+) {
+    Box(
+        modifier
+            .widthIn(min = 20.dp)
+            .clip(CircleShape)
+            .background(background)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(count.toString(), style = BentoType.smallStrong, color = color, maxLines = 1)
+    }
+}
+
+/** Section heading followed by the number of items under it. */
+@Composable
+fun CountTitle(text: String, count: Int, modifier: Modifier = Modifier) {
+    Row(
+        modifier.semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(text, style = BentoType.title(14.sp), color = LocalBento.current.ink, modifier = Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        CountBadge(count)
+    }
+}
+
 /** Horizontal usage bar (Docker memory, filesystems). */
 @Composable
 fun UsageBar(fraction: Float, color: Color, modifier: Modifier = Modifier, height: Dp = 8.dp) {
@@ -142,20 +223,28 @@ fun UsageBar(fraction: Float, color: Color, modifier: Modifier = Modifier, heigh
     }
 }
 
-/** Pill chip used for tabs and filters. */
+/** Pill chip used for tabs and filters; [count] shows how many items it holds. */
 @Composable
-fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, count: Int? = null) {
     val bento = LocalBento.current
-    Box(
+    Row(
         modifier
             .height(40.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(if (selected) bento.inv else bento.surf)
             .clickable(role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 16.dp),
-        contentAlignment = Alignment.Center,
+            .padding(start = 16.dp, end = if (count == null) 16.dp else 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
         Text(text, style = BentoType.label, color = if (selected) bento.invInk else bento.ink, maxLines = 1)
+        if (count != null) {
+            CountBadge(
+                count,
+                background = if (selected) bento.invInk.copy(alpha = 0.18f) else bento.track,
+                color = if (selected) bento.invInk else bento.ink,
+            )
+        }
     }
 }
 
@@ -205,13 +294,20 @@ fun <T> SortChip(options: List<Pair<T, String>>, selected: T, label: String, onS
     }
 }
 
+/** Scrolling row of chips; [counts] gives, by position, the number shown on each, if any. */
 @Composable
-fun ChipRow(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun ChipRow(
+    options: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    counts: List<Int?> = emptyList(),
+) {
     Row(
         modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        options.forEachIndexed { i, label -> Chip(label, i == selected, { onSelect(i) }) }
+        options.forEachIndexed { i, label -> Chip(label, i == selected, { onSelect(i) }, count = counts.getOrNull(i)) }
     }
 }
 
@@ -362,12 +458,12 @@ fun EmptyCard(text: String, modifier: Modifier = Modifier) {
 
 /** Header of a top-level screen: big title, subtitle, optional trailing button. */
 @Composable
-fun ScreenTitle(title: String, subtitle: String?, modifier: Modifier = Modifier, trailing: @Composable (() -> Unit)? = null) {
+fun ScreenTitle(title: String, subtitle: List<String> = emptyList(), modifier: Modifier = Modifier, trailing: @Composable (() -> Unit)? = null) {
     val bento = LocalBento.current
     Row(modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 26.dp), verticalAlignment = Alignment.Bottom) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (subtitle != null) {
-                Text(subtitle, style = BentoType.small, color = bento.mute, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle.isNotEmpty()) {
+                MetaText(subtitle, style = BentoType.small, color = bento.mute, maxLines = 1)
             }
             Text(title, style = BentoType.display(30.sp), color = bento.ink)
         }
@@ -379,7 +475,7 @@ fun ScreenTitle(title: String, subtitle: String?, modifier: Modifier = Modifier,
 @Composable
 fun DetailHeader(
     title: String,
-    subtitle: String?,
+    subtitle: List<String>,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     trailing: @Composable (() -> Unit)? = null,
@@ -393,8 +489,8 @@ fun DetailHeader(
         SquareIconButton(BentoIcons.Back, stringResource(R.string.action_back), onBack)
         Column(Modifier.weight(1f)) {
             Text(title, style = BentoType.display(22.sp), color = bento.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (!subtitle.isNullOrBlank()) {
-                Text(subtitle, style = BentoType.small, color = bento.mute, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (subtitle.isNotEmpty()) {
+                MetaText(subtitle, style = BentoType.small, color = bento.mute, maxLines = 2)
             }
         }
         trailing?.invoke()
