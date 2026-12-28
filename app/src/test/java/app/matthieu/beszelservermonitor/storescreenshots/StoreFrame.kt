@@ -57,11 +57,12 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.matthieu.beszelservermonitor.data.local.Accent
 import app.matthieu.beszelservermonitor.data.local.ThemeMode
+import app.matthieu.beszelservermonitor.ui.components.MetaText
 import app.matthieu.beszelservermonitor.ui.theme.BentoTheme
 import app.matthieu.beszelservermonitor.ui.theme.LocalBento
 import java.util.Locale
 
-/** Colours of the launcher icon (navy background, orange-to-coral pulse) and of the app's light theme. */
+/** Colours of the launcher icon (navy background, orange-to-coral towers) and of the app's light theme. */
 object StorePalette {
     val Navy = Color(0xFF1E2330)
     val NavyRule = Color(0xFF343B4D)
@@ -250,11 +251,10 @@ fun ClosingFrame(copy: ClosingCopy, fonts: StoreFonts, icon: ImageBitmap) {
                 }
             }
             Spacer(Modifier.height(u(34)))
-            Text(
-                text = copy.footer.uppercase(Locale.ROOT),
+            MetaText(
+                parts = copy.footer.map { it.uppercase(Locale.ROOT) },
                 color = backdrop.eyebrow,
-                textAlign = TextAlign.Center,
-                style = TextStyle(fontFamily = fonts.mono, fontSize = u.sp(11), letterSpacing = 0.08.em),
+                style = TextStyle(fontFamily = fonts.mono, fontSize = u.sp(11), letterSpacing = 0.08.em, textAlign = TextAlign.Center),
             )
         }
     }
@@ -304,8 +304,8 @@ fun BannerFrame(
                 lineHeight = 35.sp,
             )
             Spacer(Modifier.height(16.dp))
-            Text(
-                text = copy.tagline.uppercase(Locale.ROOT),
+            MetaText(
+                parts = copy.tagline.map { it.uppercase(Locale.ROOT) },
                 color = backdrop.eyebrow,
                 style = TextStyle(fontFamily = fonts.mono, fontSize = 10.sp, letterSpacing = 0.08.em),
             )
@@ -327,9 +327,9 @@ fun BannerFrame(
 }
 
 @Composable
-private fun Eyebrow(text: String, color: Color, fonts: StoreFonts, u: Unit360) {
-    Text(
-        text = text.uppercase(Locale.ROOT),
+private fun Eyebrow(parts: List<String>, color: Color, fonts: StoreFonts, u: Unit360) {
+    MetaText(
+        parts = parts.map { it.uppercase(Locale.ROOT) },
         color = color,
         style = TextStyle(
             fontFamily = fonts.mono,
@@ -374,7 +374,7 @@ private fun Modifier.topRule(color: Color, width: Dp): Modifier = drawBehind {
 }
 
 /**
- * The heartbeat of the launcher icon, stretched across the canvas as a faint monitoring trace:
+ * A heartbeat stretched across the canvas as a faint monitoring trace:
  * flat, one sharp beat, flat again. [centerY] is a fraction of the height, [amplitude] of the width.
  */
 @Composable

@@ -29,7 +29,7 @@ when the launcher icon changes.
 The style follows the launcher icon: alternating navy `#1E2330` and light `#ECEDEF` backgrounds,
 Manrope headlines whose second half is in the accent orange, a numbered monospace eyebrow, and
 phones cropped at the bottom of the image. Tablets show a single, larger device. The closing frame
-carries the icon's heartbeat as a faint trace.
+carries a heartbeat as a faint monitoring trace.
 
 The screens are the **real app screens** (`AppNavigation`, opened at a given route), fed by a fake
 Beszel 0.21 hub (`FakeHub`, on OkHttp's MockWebServer) serving a small homelab: nine systems, one
