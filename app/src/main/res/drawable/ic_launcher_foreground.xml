@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Launcher icon: two server towers carrying the letters b and m, each with a status LED.
+  The letters and the LEDs are holes (even-odd), so the same drawable works as the monochrome layer.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.96"
+        android:scaleY="0.96"
+        android:translateX="2.16"
+        android:translateY="2.16">
+        <path
+            android:fillType="evenOdd"
+            android:pathData="M34,28H46.5a6,6 0,0 1,6 6V74a6,6 0,0 1,-6 6H34a6,6 0,0 1,-6 -6V34a6,6 0,0 1,6 -6ZM33.2,37a2.4,2.4 0,0 1,4.8 0V42.1H40.95a7.65,7.65 0,0 1,0 15.3H35.6a2.4,2.4 0,0 1,-2.4 -2.4ZM38,46.9V52.6H40.95a2.85,2.85 0,0 0,0 -5.7ZM37,69.5a3.2,3.2 0,1 1,6.4 0a3.2,3.2 0,1 1,-6.4 0ZM61.5,28H74a6,6 0,0 1,6 6V74a6,6 0,0 1,-6 6H61.5a6,6 0,0 1,-6 -6V34a6,6 0,0 1,6 -6ZM58.5,55V47.5a5.3,5.3 0,0 1,5.3 -5.3H71.8a5.3,5.3 0,0 1,5.3 5.3V55a2.3,2.3 0,0 1,-4.6 0V47.5a0.7,0.7 0,0 0,-0.7 -0.7H70.1V55a2.3,2.3 0,0 1,-4.6 0V46.8H63.8a0.7,0.7 0,0 0,-0.7 0.7V55a2.3,2.3 0,0 1,-4.6 0ZM64.6,69.5a3.2,3.2 0,1 1,6.4 0a3.2,3.2 0,1 1,-6.4 0Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endColor="#FFFF9F58"
+                    android:endX="72"
+                    android:endY="30"
+                    android:startColor="#FFF55052"
+                    android:startX="36"
+                    android:startY="78"
+                    android:type="linear" />
+            </aapt:attr>
+        </path>
+    </group>
+</vector>

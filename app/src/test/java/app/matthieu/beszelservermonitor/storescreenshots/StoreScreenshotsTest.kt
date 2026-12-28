@@ -248,8 +248,11 @@ class StoreScreenshotsTest {
         )
     }
 
+    /** Mipmapped, so the 512 px icon stays smooth when the banner draws it at 60 px. */
     private fun loadIcon(): ImageBitmap =
-        BitmapFactory.decodeFile(File(metadataDir, "en-US/images/icon.png").path).asImageBitmap()
+        BitmapFactory.decodeFile(File(metadataDir, "en-US/images/icon.png").path)
+            .apply { setHasMipMap(true) }
+            .asImageBitmap()
 
     private enum class StoreLocale(val qualifier: String, val locale: Locale, val folder: String, val copy: StoreCopy) {
         FRENCH("fr-rFR", Locale.FRANCE, "fr-FR", FrenchCopy),
