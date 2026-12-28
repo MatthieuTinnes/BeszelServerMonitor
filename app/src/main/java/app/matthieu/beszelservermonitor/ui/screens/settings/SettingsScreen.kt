@@ -90,6 +90,7 @@ import app.matthieu.beszelservermonitor.ui.appViewModel
 import app.matthieu.beszelservermonitor.ui.components.BentoCard
 import app.matthieu.beszelservermonitor.ui.components.BentoIcons
 import app.matthieu.beszelservermonitor.ui.components.Chip
+import app.matthieu.beszelservermonitor.ui.components.MetaText
 import app.matthieu.beszelservermonitor.ui.components.ScreenTitle
 import app.matthieu.beszelservermonitor.ui.rememberBiometricUnlocker
 import app.matthieu.beszelservermonitor.ui.theme.BentoType
@@ -189,17 +190,17 @@ fun SettingsScreen(session: Session) {
             .padding(bottom = FloatingNavClearance),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        ScreenTitle(stringResource(R.string.settings_title), null)
+        ScreenTitle(stringResource(R.string.settings_title))
 
         // Hub and account
         BentoCard(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), background = bento.hero, padding = PaddingValues(18.dp)) {
             Text(if (session.isDemo) stringResource(R.string.demo_hub) else vm.hubHost, style = BentoType.title(17.sp), color = bento.heroInk)
-            Text(
+            MetaText(
                 listOfNotNull(
                     session.email.ifBlank { null },
                     session.role.ifBlank { null },
                     vm.hubVersion?.let { stringResource(R.string.settings_hub_version, it) },
-                ).joinToString(" · "),
+                ),
                 style = BentoType.small,
                 color = bento.heroMute,
                 modifier = Modifier.padding(top = 2.dp),

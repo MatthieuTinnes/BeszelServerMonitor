@@ -63,6 +63,7 @@ import app.matthieu.beszelservermonitor.ui.components.ChipRow
 import app.matthieu.beszelservermonitor.ui.components.EmptyCard
 import app.matthieu.beszelservermonitor.ui.components.ErrorCard
 import app.matthieu.beszelservermonitor.ui.components.Loading
+import app.matthieu.beszelservermonitor.ui.components.MetaText
 import app.matthieu.beszelservermonitor.ui.components.ScreenTitle
 import app.matthieu.beszelservermonitor.ui.components.StatusDot
 import app.matthieu.beszelservermonitor.ui.theme.BentoType
@@ -170,7 +171,7 @@ fun AlertsScreen(onSystem: (String) -> Unit) {
     val active = state.active
     val resolvedToday = state.resolvedToday
     val tabs = listOf(
-        stringResource(R.string.alerts_tab_active, active.size),
+        stringResource(R.string.alerts_tab_active),
         stringResource(R.string.alerts_tab_history),
         stringResource(R.string.alerts_tab_rules),
     )
@@ -184,14 +185,13 @@ fun AlertsScreen(onSystem: (String) -> Unit) {
             item {
                 ScreenTitle(
                     stringResource(R.string.alerts_title),
-                    stringResource(
-                        R.string.alerts_subtitle,
+                    listOf(
                         pluralStringResource(R.plurals.alerts_active, active.size, active.size),
                         pluralStringResource(R.plurals.alerts_resolved_today, resolvedToday.size, resolvedToday.size),
                     ),
                 )
             }
-            item { ChipRow(tabs, tab, { tab = it }, Modifier.padding(horizontal = 16.dp)) }
+            item { ChipRow(tabs, tab, { tab = it }, Modifier.padding(horizontal = 16.dp), counts = listOf(active.size)) }
             when {
                 state.loading -> item { Box(Modifier.height(300.dp)) { Loading() } }
                 state.error != null && state.alerts.isEmpty() -> item {
@@ -274,16 +274,16 @@ private fun ActiveAlertCard(alert: AlertRecord, state: AlertsState, onOpen: () -
     } else {
         (alertCurrentValue(alert.name, system)?.let { Format.decimal(it, if (unit == "%" || unit == "°C") 0 else 1) } ?: "—") to unit
     }
-    val title = "${system?.name ?: alert.system} · ${stringResource(alertLabel(alert.name))}"
+    val title = listOf(system?.name ?: alert.system, stringResource(alertLabel(alert.name)))
     val detail = when {
-        isStatus -> stringResource(R.string.alert_down_since, since?.let { Format.time(it) } ?: "—")
-        else -> stringResource(R.string.alert_rule_since, alertRuleText(alert.name, alert.value, alert.min), Format.since(since))
+        isStatus -> listOf(stringResource(R.string.alert_down_since, since?.let { Format.time(it) } ?: "—"))
+        else -> listOf(alertRuleText(alert.name, alert.value, alert.min), stringResource(R.string.alert_since, Format.since(since)))
     }
     BentoCard(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), background = bg, dashed = if (isStatus) bento.hotLine else null, padding = PaddingValues(16.dp)) {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
-                Text(title, style = BentoType.title(), color = bento.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(detail, style = BentoType.small, color = fg)
+                MetaText(title, style = BentoType.title(), color = bento.ink, maxLines = 2)
+                MetaText(detail, style = BentoType.small, color = fg)
             }
             Spacer(Modifier.width(10.dp))
             Text(
@@ -320,12 +320,11 @@ private fun HistoryCard(history: List<AlertHistoryRecord>, state: AlertsState) {
                 StatusDot(if (resolved == null) bento.down else bento.ok)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        "${state.systems[h.system]?.name ?: h.system} · ${stringResource(alertLabel(h.name))}",
+                    MetaText(
+                        listOf(state.systems[h.system]?.name ?: h.system, stringResource(alertLabel(h.name))),
                         style = BentoType.smallStrong,
                         color = bento.ink,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         listOfNotNull(created?.let { Format.dateTime(it) }, resolved?.let { "→ " + Format.time(it) }).joinToString(" "),

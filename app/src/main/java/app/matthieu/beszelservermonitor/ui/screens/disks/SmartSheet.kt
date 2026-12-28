@@ -34,6 +34,7 @@ import app.matthieu.beszelservermonitor.ui.components.BentoCard
 import app.matthieu.beszelservermonitor.ui.components.EmptyCard
 import app.matthieu.beszelservermonitor.ui.components.ErrorCard
 import app.matthieu.beszelservermonitor.ui.components.Loading
+import app.matthieu.beszelservermonitor.ui.components.MetaText
 import app.matthieu.beszelservermonitor.ui.theme.BentoType
 import app.matthieu.beszelservermonitor.ui.theme.LocalBento
 
@@ -99,6 +100,7 @@ private fun AttributeTable(attributes: List<SmartAttribute>) {
     val ids = attributes.any { it.id > 0 }
     BentoCard(Modifier.fillMaxWidth(), radius = 22.dp, padding = PaddingValues(vertical = 4.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+            if (ids) Text(stringResource(R.string.smart_col_id), style = BentoType.smallStrong, color = bento.mute, modifier = Modifier.width(34.dp))
             Text(stringResource(R.string.smart_col_attribute), style = BentoType.smallStrong, color = bento.mute, modifier = Modifier.weight(1f))
             Text(stringResource(R.string.smart_col_raw), style = BentoType.smallStrong, color = bento.mute)
         }
@@ -130,7 +132,15 @@ private fun AttributeRow(a: SmartAttribute, ids: Boolean) {
         Column(Modifier.weight(1f)) {
             Text(a.name.replace('_', ' '), style = BentoType.smallStrong, color = bento.ink)
             if (a.hasNormalised) {
-                Text(stringResource(R.string.smart_attr_values, a.value, a.worst, a.threshold), style = BentoType.small, color = bento.mute)
+                MetaText(
+                    listOf(
+                        stringResource(R.string.smart_attr_value, a.value),
+                        stringResource(R.string.smart_attr_worst, a.worst),
+                        stringResource(R.string.smart_attr_threshold, a.threshold),
+                    ),
+                    style = BentoType.small,
+                    color = bento.mute,
+                )
             }
             if (a.failing) {
                 Text(

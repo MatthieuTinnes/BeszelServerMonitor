@@ -84,6 +84,7 @@ import app.matthieu.beszelservermonitor.ui.components.EmptyCard
 import app.matthieu.beszelservermonitor.ui.components.ErrorCard
 import app.matthieu.beszelservermonitor.ui.components.LineChart
 import app.matthieu.beszelservermonitor.ui.components.Loading
+import app.matthieu.beszelservermonitor.ui.components.MetaText
 import app.matthieu.beszelservermonitor.ui.components.ScreenTitle
 import app.matthieu.beszelservermonitor.ui.level
 import app.matthieu.beszelservermonitor.ui.theme.BentoType
@@ -240,7 +241,7 @@ fun FleetScreen(onSystem: (String) -> Unit, onAlerts: () -> Unit, onContainers: 
                 val updated = state.lastUpdate?.let { stringResource(R.string.fleet_updated, Format.since(it, now)) }
                 ScreenTitle(
                     title = stringResource(R.string.fleet_title),
-                    subtitle = listOfNotNull(if (vm.isDemo) stringResource(R.string.demo_hub) else vm.hubHost.ifBlank { null }, updated).joinToString(" · "),
+                    subtitle = listOfNotNull(if (vm.isDemo) stringResource(R.string.demo_hub) else vm.hubHost.ifBlank { null }, updated),
                     trailing = if (state.systems.isEmpty()) null else ({
                         val list = prefs.view == FleetView.LIST
                         SquareIconButton(
@@ -331,7 +332,7 @@ private fun Controls(
                 FleetFilter.PAUSED -> R.string.fleet_filter_paused
                 FleetFilter.PENDING -> R.string.fleet_filter_pending
             }
-            Chip(stringResource(label, count), f == query.filter, { onFilter(f) })
+            Chip(stringResource(label), f == query.filter, { onFilter(f) }, count = count)
         }
         val keys = buildList {
             addAll(listOf(FleetSortKey.URGENCY, FleetSortKey.NAME, FleetSortKey.CPU, FleetSortKey.MEMORY, FleetSortKey.DISK))
@@ -457,7 +458,7 @@ private fun FeaturedTile(system: SystemRecord, state: FleetState, modifier: Modi
         }
         Spacer(Modifier.weight(1f))
         BigValue(info.cpu)
-        Text(stringResource(R.string.fleet_cpu_disk, Format.pct(info.diskPct)), style = BentoType.small, color = colors.fg)
+        MetaText(listOf(stringResource(R.string.metric_cpu), stringResource(R.string.fleet_disk, Format.pct(info.diskPct))), style = BentoType.small, color = colors.fg)
     }
 }
 
@@ -481,16 +482,16 @@ private fun SystemTile(system: SystemRecord, alerts: List<AlertRecord>, now: Ins
     val colors = level.tile(bento)
     val info = system.info
     val (big, sub) = when (system.status) {
-        SystemStatus.DOWN -> Format.since(Format.parseDate(system.updated), now) to stringResource(R.string.status_down)
-        SystemStatus.PAUSED -> "—" to stringResource(R.string.status_paused)
-        SystemStatus.PENDING -> "…" to stringResource(R.string.status_pending)
+        SystemStatus.DOWN -> Format.since(Format.parseDate(system.updated), now) to listOf(stringResource(R.string.status_down))
+        SystemStatus.PAUSED -> "—" to listOf(stringResource(R.string.status_paused))
+        SystemStatus.PENDING -> "…" to listOf(stringResource(R.string.status_pending))
         SystemStatus.UP -> {
             val second = if (info.diskPct > info.memPct) {
-                stringResource(R.string.fleet_cpu_disk, Format.pct(info.diskPct))
+                stringResource(R.string.fleet_disk, Format.pct(info.diskPct))
             } else {
-                stringResource(R.string.fleet_cpu_ram, Format.pct(info.memPct))
+                stringResource(R.string.fleet_ram, Format.pct(info.memPct))
             }
-            Format.pct(info.cpu) to second
+            Format.pct(info.cpu) to listOf(stringResource(R.string.metric_cpu), second)
         }
     }
     BentoCard(
@@ -503,7 +504,7 @@ private fun SystemTile(system: SystemRecord, alerts: List<AlertRecord>, now: Ins
         Text(system.name, style = BentoType.title(), color = bento.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.weight(1f))
         Text(big, style = BentoType.display(28.sp), color = bento.ink, maxLines = 1)
-        Text(sub, style = BentoType.small, color = colors.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        MetaText(sub, style = BentoType.small, color = colors.fg, maxLines = 1)
     }
 }
 
@@ -530,7 +531,7 @@ private fun ContainersCard(containers: List<ContainerRecord>, onClick: () -> Uni
         Column(Modifier.weight(1f)) {
             Text(pluralStringResource(R.plurals.containers_count, containers.size, containers.size), style = BentoType.title(), color = bento.ink)
             Text(
-                if (problems.isEmpty()) stringResource(R.string.containers_all_healthy) else problems.joinToString(" · "),
+                if (problems.isEmpty()) stringResource(R.string.containers_all_healthy) else problems.joinToString(),
                 style = BentoType.small,
                 color = if (problems.isEmpty()) bento.mute else bento.hotFg,
                 maxLines = 1,

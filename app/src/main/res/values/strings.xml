@@ -61,18 +61,18 @@
     </plurals>
     <string name="fleet_no_alert">No alert</string>
     <string name="fleet_health_a11y">Health: %1$d normal, %2$d alerting, %3$d offline</string>
-    <string name="fleet_alert_reason">%1$s · threshold %2$s</string>
+    <string name="fleet_alert_reason">%1$s (threshold %2$s)</string>
     <string name="fleet_uptime">Up %1$s</string>
-    <string name="fleet_cpu_disk">CPU · disk %1$s</string>
-    <string name="fleet_cpu_ram">CPU · RAM %1$s</string>
+    <string name="fleet_disk">disk %1$s</string>
+    <string name="fleet_ram">RAM %1$s</string>
     <string name="fleet_search">Search by name or host</string>
     <string name="fleet_view_list">Show as a table</string>
     <string name="fleet_view_tiles">Show as tiles</string>
-    <string name="filter_all">All · %1$d</string>
-    <string name="fleet_filter_up">Online · %1$d</string>
-    <string name="fleet_filter_down">Offline · %1$d</string>
-    <string name="fleet_filter_paused">Paused · %1$d</string>
-    <string name="fleet_filter_pending">Pending · %1$d</string>
+    <string name="filter_all">All</string>
+    <string name="fleet_filter_up">Online</string>
+    <string name="fleet_filter_down">Offline</string>
+    <string name="fleet_filter_paused">Paused</string>
+    <string name="fleet_filter_pending">Pending</string>
     <string name="fleet_no_match">No system matches.</string>
     <string name="fleet_columns">Columns</string>
     <string name="fleet_columns_hint">Up to %1$d columns fit on this screen. They show in the order you tick them.</string>
@@ -117,27 +117,27 @@
     <string name="system_agent">agent %1$s</string>
     <string name="system_down_since">Offline for %1$s</string>
     <string name="system_paused_banner">Paused: the hub is not collecting data.</string>
-    <string name="system_docker_count">Docker · %1$d containers</string>
-    <string name="system_podman_count">Podman · %1$d containers</string>
+    <string name="system_docker_count">%1$d Docker containers</string>
+    <string name="system_podman_count">%1$d Podman containers</string>
     <string name="system_sorted_by_memory">by memory</string>
-    <string name="chart_cpu">CPU · host + containers</string>
+    <string name="chart_cpu">CPU (host + containers)</string>
     <string name="chart_memory">Memory</string>
     <string name="chart_disk">Disk usage</string>
-    <string name="chart_disk_io">Disk I/O · read + write</string>
-    <string name="chart_network">Network · in + out</string>
-    <string name="chart_load">Load average 1 · 5 · 15</string>
+    <string name="chart_disk_io">Disk I/O (read + write)</string>
+    <string name="chart_network">Network (in + out)</string>
+    <string name="chart_load">Load average (1, 5, 15 min)</string>
     <string name="chart_temperature">Temperatures</string>
     <string name="chart_gpu">GPU</string>
     <string name="chart_no_data">No data for this period</string>
     <string name="chart_details">Details</string>
     <string name="chart_swap">Swap</string>
-    <string name="chart_docker_cpu">Containers · CPU</string>
-    <string name="chart_docker_memory">Containers · memory</string>
-    <string name="chart_docker_network">Containers · network</string>
+    <string name="chart_docker_cpu">Container CPU</string>
+    <string name="chart_docker_memory">Container memory</string>
+    <string name="chart_docker_network">Container network</string>
     <string name="chart_gpu_power">GPU power</string>
-    <string name="chart_gpu_vram">VRAM · %1$s</string>
+    <string name="chart_gpu_vram">VRAM (%1$s)</string>
     <string name="chart_extra_disks">Other disks</string>
-    <string name="chart_extra_disk_io">I/O · %1$s</string>
+    <string name="chart_extra_disk_io">I/O (%1$s)</string>
     <string name="chart_battery">Battery</string>
     <string name="chart_shown">%1$d of %2$d</string>
     <string name="chart_peaks">Max 1 min</string>
@@ -168,10 +168,12 @@
     <string name="range_30d">30 d</string>
     <string name="tile_cpu">CPU</string>
     <string name="tile_memory">Memory</string>
-    <string name="tile_memory_alert">Memory · alert</string>
-    <string name="tile_memory_sub">%1$s / %2$s · swap %3$s</string>
+    <string name="tile_memory_alert">Memory alert</string>
+    <string name="tile_memory_used">%1$s / %2$s</string>
+    <string name="tile_memory_swap">swap %1$s</string>
     <string name="tile_disk">Disk %1$s</string>
-    <string name="tile_disk_sub">R %1$s · W %2$s</string>
+    <string name="tile_disk_read">R %1$s</string>
+    <string name="tile_disk_write">W %1$s</string>
     <string name="tile_network">Network</string>
     <string name="tile_temperatures">Temperatures</string>
     <string name="tile_fan">fan %1$d rpm</string>
@@ -202,7 +204,7 @@
     <string name="disks_title">Disks and services</string>
     <string name="disks_tab_disks">Disks</string>
     <string name="disks_tab_services">Services</string>
-    <string name="disks_tab_services_failed">Services · %1$d failed</string>
+    <string name="disks_tab_services_failed">Services (%1$d failed)</string>
     <string name="disks_tab_sensors">Sensors</string>
     <string name="disks_smart">S.M.A.R.T.</string>
     <string name="disks_filesystems">File systems</string>
@@ -212,15 +214,15 @@
     <string name="smart_hours">%1$d h powered on</string>
     <string name="smart_cycles">%1$d cycles</string>
     <string name="services_empty">No systemd service reported by this agent.</string>
-    <string name="services_count">systemd services · %1$d</string>
+    <string name="services_count">systemd services</string>
     <string name="service_failed_line">failed</string>
     <string name="sensors_empty">No sensor reported by this agent.</string>
     <string name="sensors_fans">Fans</string>
-    <string name="journal_title">Journal · %1$s</string>
+    <string name="journal_title">Journal: %1$s</string>
     <string name="services_search">Search a service</string>
-    <string name="services_filter_active">Running · %1$d</string>
-    <string name="services_filter_failed">Failed · %1$d</string>
-    <string name="services_filter_inactive">Stopped · %1$d</string>
+    <string name="services_filter_active">Running</string>
+    <string name="services_filter_failed">Failed</string>
+    <string name="services_filter_inactive">Stopped</string>
     <string name="services_no_match">No service matches.</string>
     <string name="smart_open">Show the S.M.A.R.T. attributes of %1$s</string>
     <string name="smart_attributes">Attributes</string>
@@ -233,17 +235,20 @@
     <string name="smart_power_on">Powered on</string>
     <string name="smart_hours_value">%1$d h</string>
     <string name="smart_power_cycles">Power cycles</string>
-    <string name="smart_col_attribute">ID · attribute</string>
+    <string name="smart_col_id">ID</string>
+    <string name="smart_col_attribute">Attribute</string>
     <string name="smart_col_raw">Raw value</string>
-    <string name="smart_attr_values">Value %1$d · worst %2$d · threshold %3$d</string>
+    <string name="smart_attr_value">Value %1$d</string>
+    <string name="smart_attr_worst">worst %1$d</string>
+    <string name="smart_attr_threshold">threshold %1$d</string>
     <string name="smart_attr_failed">Failed (%1$s)</string>
     <string name="smart_attr_below">Below threshold</string>
 
     <!-- Containers -->
     <string name="containers_title">Containers</string>
     <plurals name="containers_subtitle">
-        <item quantity="one">Docker + Podman · %d system</item>
-        <item quantity="other">Docker + Podman · %d systems</item>
+        <item quantity="one">Docker + Podman on %d system</item>
+        <item quantity="other">Docker + Podman on %d systems</item>
     </plurals>
     <string name="containers_empty">No container reported by your agents.</string>
     <string name="containers_no_match">No container matches this search.</string>
@@ -260,7 +265,6 @@
 
     <!-- Alerts -->
     <string name="alerts_title">Alerts</string>
-    <string name="alerts_subtitle">%1$s · %2$s</string>
     <plurals name="alerts_active">
         <item quantity="one">%d active</item>
         <item quantity="other">%d active</item>
@@ -269,7 +273,7 @@
         <item quantity="one">%d resolved today</item>
         <item quantity="other">%d resolved today</item>
     </plurals>
-    <string name="alerts_tab_active">Active · %1$d</string>
+    <string name="alerts_tab_active">Active</string>
     <string name="alerts_tab_history">History</string>
     <string name="alerts_tab_rules">Rules</string>
     <string name="alerts_none_active">No active alert. Everything is fine.</string>
@@ -350,10 +354,10 @@
     <string name="notif_down_text">The hub no longer receives data from its agent.</string>
     <string name="notif_up_title">%1$s is back online</string>
     <string name="notif_up_text">Its agent is sending data again.</string>
-    <string name="notif_alert_above">%1$s · %2$s above %3$s</string>
-    <string name="notif_alert_below">%1$s · %2$s below %3$s</string>
+    <string name="notif_alert_above">%1$s: %2$s above %3$s</string>
+    <string name="notif_alert_below">%1$s: %2$s below %3$s</string>
     <string name="notif_alert_text">Average over %1$s min</string>
-    <string name="notif_resolved_title">%1$s · %2$s back to normal</string>
+    <string name="notif_resolved_title">%1$s: %2$s back to normal</string>
     <string name="notif_resolved_text">The alert is resolved.</string>
     <string name="notif_test_title">Notifications are working</string>
     <string name="notif_test_text">You will be notified here when a system goes offline or an alert triggers.</string>
@@ -372,7 +376,7 @@
     <string name="alerts_rules_without">Without alert rules</string>
     <string name="alerts_rules_add">Add</string>
     <string name="alerts_rules_tap_hint">Tap a system to change its alerts. Changes are saved on the hub right away.</string>
-    <string name="alert_rule_since">%1$s · since %2$s</string>
+    <string name="alert_since">since %1$s</string>
     <string name="rule_threshold_below">&lt; %1$s for %2$s min</string>
     <string name="rule_above_now">&gt; %1$s</string>
     <string name="rule_below_now">&lt; %1$s</string>
@@ -419,8 +423,8 @@
     <string name="alert_desc_container_health">Triggers when a container\'s health check reports unhealthy</string>
     <string name="alert_desc_systemd_failed">Triggers when any systemd service enters the failed state</string>
     <string name="alert_editor_open">Edit alerts</string>
-    <string name="alert_editor_title_system">Alerts · %1$s</string>
-    <string name="alert_editor_title_all">Alerts · all systems</string>
+    <string name="alert_editor_title_system">Alerts: %1$s</string>
+    <string name="alert_editor_title_all">Alerts: all systems</string>
     <string name="alert_editor_subtitle">The hub sends them by email or webhook; this app can also notify you.</string>
     <string name="alert_editor_tab_all">All systems</string>
     <string name="alert_editor_overwrite">Overwrite existing alerts</string>
@@ -438,6 +442,6 @@
     <string name="alert_editor_unsupported">This hub cannot edit alerts from the app. Update Beszel to 0.18.7 or later, or use the web UI.</string>
     <string name="alert_editor_delete_title">Remove from every system?</string>
     <string name="alert_editor_delete_text">The “%1$s” rule will be deleted on %2$d systems.</string>
-    <string name="notif_alert_state">%1$s · %2$s</string>
+    <string name="notif_alert_state">%1$s: %2$s</string>
     <string name="notif_alert_state_text">The alert is active.</string>
 </resources>

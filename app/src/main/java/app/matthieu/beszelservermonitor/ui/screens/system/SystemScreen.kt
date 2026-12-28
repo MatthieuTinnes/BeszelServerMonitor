@@ -69,6 +69,7 @@ import app.matthieu.beszelservermonitor.ui.components.BentoIcons
 import app.matthieu.beszelservermonitor.ui.components.DetailHeader
 import app.matthieu.beszelservermonitor.ui.components.ErrorCard
 import app.matthieu.beszelservermonitor.ui.components.Loading
+import app.matthieu.beszelservermonitor.ui.components.MetaText
 import app.matthieu.beszelservermonitor.ui.components.Sparkline
 import app.matthieu.beszelservermonitor.ui.components.SquareIconButton
 import app.matthieu.beszelservermonitor.ui.components.UsageBar
@@ -236,7 +237,7 @@ fun SystemScreen(systemId: String, onBack: () -> Unit, onDisks: (Int) -> Unit, o
             Column(Modifier.fillMaxSize().then(if (pinned) Modifier else Modifier.verticalScroll(rememberScrollState()))) {
                 DetailHeader(
                     title = system?.name ?: "",
-                    subtitle = system?.let { hostLine(it, state.details) },
+                    subtitle = system?.let { hostLine(it, state.details) }.orEmpty(),
                     onBack = onBack,
                     trailing = {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -289,7 +290,7 @@ fun SystemScreen(systemId: String, onBack: () -> Unit, onDisks: (Int) -> Unit, o
 }
 
 @Composable
-private fun hostLine(system: SystemRecord, details: SystemDetails?): String {
+private fun hostLine(system: SystemRecord, details: SystemDetails?): List<String> {
     val info = system.info
     val os = details?.osName?.takeIf { it.isNotBlank() } ?: details?.kernel?.takeIf { it.isNotBlank() } ?: info.kernel
     val cores = (details?.cores ?: 0).takeIf { it > 0 } ?: info.cores
@@ -299,7 +300,7 @@ private fun hostLine(system: SystemRecord, details: SystemDetails?): String {
         listOfNotNull(cpu.takeIf { it.isNotBlank() }, cores.takeIf { it > 0 }?.let { stringResource(R.string.system_cores, it) }).joinToString(" ").ifBlank { null },
         info.uptimeSeconds.takeIf { it > 0 }?.let { stringResource(R.string.system_up, Format.uptime(it)) },
         info.agentVersion.takeIf { it.isNotBlank() }?.let { stringResource(R.string.system_agent, it) },
-    ).joinToString(" · ")
+    )
 }
 
 /** "AMD EPYC 7763 64-Core Processor" → "EPYC 7763". */
@@ -451,7 +452,8 @@ private fun rangeLabel(range: ChartRange) = stringResource(
 private data class Tile(
     val label: String,
     val big: String,
-    val sub: String,
+    /** Facts under [big], set apart by a thin rule; empty for none. */
+    val sub: List<String>,
     val colors: TileColors,
     val chartKey: String? = null,
     val onClick: (() -> Unit)? = null,
@@ -472,7 +474,7 @@ private fun Tiles(state: SystemState, selectedKey: String?, onSelect: (String) -
             Tile(
                 stringResource(R.string.tile_cpu),
                 Format.pct(info.cpu),
-                info.cores.takeIf { it > 0 }?.let { stringResource(R.string.system_cores, it) } ?: "",
+                listOfNotNull(info.cores.takeIf { it > 0 }?.let { stringResource(R.string.system_cores, it) }),
                 pctTile(info.cpu, bento, alerted("CPU")),
                 chartKey = "cpu",
             ),
@@ -483,8 +485,11 @@ private fun Tiles(state: SystemState, selectedKey: String?, onSelect: (String) -
                 stringResource(if (memAlert) R.string.tile_memory_alert else R.string.tile_memory),
                 Format.pct(info.memPct),
                 stats?.let {
-                    stringResource(R.string.tile_memory_sub, Format.bytes(it.memUsedBytes), Format.bytes(it.memTotalBytes), Format.bytes(it.swapUsedBytes))
-                } ?: "",
+                    listOf(
+                        stringResource(R.string.tile_memory_used, Format.bytes(it.memUsedBytes), Format.bytes(it.memTotalBytes)),
+                        stringResource(R.string.tile_memory_swap, Format.bytes(it.swapUsedBytes)),
+                    )
+                }.orEmpty(),
                 pctTile(info.memPct, bento, memAlert),
                 chartKey = "memory",
             ),
@@ -493,7 +498,12 @@ private fun Tiles(state: SystemState, selectedKey: String?, onSelect: (String) -
             Tile(
                 stringResource(R.string.tile_disk, info.rootDiskName.ifBlank { "/" }),
                 Format.pct(info.diskPct),
-                stats?.let { stringResource(R.string.tile_disk_sub, Format.diskRate(it.diskReadBps), Format.diskRate(it.diskWriteBps)) } ?: "",
+                stats?.let {
+                    listOf(
+                        stringResource(R.string.tile_disk_read, Format.diskRate(it.diskReadBps)),
+                        stringResource(R.string.tile_disk_write, Format.diskRate(it.diskWriteBps)),
+                    )
+                }.orEmpty(),
                 pctTile(info.diskPct, bento, alerted("Disk")),
                 chartKey = "disk",
             ),
@@ -502,7 +512,7 @@ private fun Tiles(state: SystemState, selectedKey: String?, onSelect: (String) -
             Tile(
                 stringResource(R.string.tile_network),
                 "↓ " + Format.netRate(stats?.netRecvBps ?: 0),
-                "↑ " + Format.netRate(stats?.netSentBps ?: 0),
+                listOf("↑ " + Format.netRate(stats?.netSentBps ?: 0)),
                 if (alerted("Bandwidth")) warm else neutral,
                 chartKey = "network",
             ),
@@ -514,7 +524,7 @@ private fun Tiles(state: SystemState, selectedKey: String?, onSelect: (String) -
                 Tile(
                     stringResource(R.string.tile_temperatures),
                     Format.temp(temp),
-                    fans?.let { stringResource(R.string.tile_fan, it) } ?: stringResource(R.string.tile_sensors, stats?.temperatures?.size ?: 0),
+                    listOf(fans?.let { stringResource(R.string.tile_fan, it) } ?: stringResource(R.string.tile_sensors, stats?.temperatures?.size ?: 0)),
                     if (alerted("Temperature")) warm else neutral,
                     chartKey = "temperature",
                 ),
@@ -525,25 +535,25 @@ private fun Tiles(state: SystemState, selectedKey: String?, onSelect: (String) -
                 Tile(
                     stringResource(R.string.tile_load),
                     Format.decimal(info.loadAvg.first(), 2),
-                    info.loadAvg.drop(1).joinToString(" · ") { Format.decimal(it, 2) },
+                    info.loadAvg.drop(1).map { Format.decimal(it, 2) },
                     if (alerted("LoadAvg1") || alerted("LoadAvg5") || alerted("LoadAvg15")) warm else neutral,
                     chartKey = "load",
                 ),
             )
         }
         if (info.gpuPct > 0) {
-            add(Tile(stringResource(R.string.tile_gpu), Format.pct(info.gpuPct), "", pctTile(info.gpuPct, bento, alerted("GPU")), chartKey = "gpu"))
+            add(Tile(stringResource(R.string.tile_gpu), Format.pct(info.gpuPct), emptyList(), pctTile(info.gpuPct, bento, alerted("GPU")), chartKey = "gpu"))
         }
         val battery = info.battery.getOrNull(0)
         if (battery != null && battery > 0) {
-            add(Tile(stringResource(R.string.tile_battery), "$battery %", "", pctTile(100.0 - battery, bento, alerted("Battery")), chartKey = "battery"))
+            add(Tile(stringResource(R.string.tile_battery), "$battery %", emptyList(), pctTile(100.0 - battery, bento, alerted("Battery")), chartKey = "battery"))
         }
     }
     // Every chart stays reachable: those without a tile of their own (swap, I/O, containers,
     // other disks, GPU power and VRAM) get one with their latest value.
     val covered = main.mapNotNull { it.chartKey }.toSet()
     val extra = state.charts.filter { it.key !in covered }.map { chart ->
-        Tile(chartTitle(chart), chart.headline(), "", neutral, chartKey = chart.key)
+        Tile(chartTitle(chart), chart.headline(), emptyList(), neutral, chartKey = chart.key)
     }
     val status = buildList {
         if (state.smart.isNotEmpty()) {
@@ -552,7 +562,7 @@ private fun Tiles(state: SystemState, selectedKey: String?, onSelect: (String) -
                 Tile(
                     stringResource(R.string.tile_smart),
                     if (failing == 0) stringResource(R.string.tile_smart_ok, state.smart.size) else stringResource(R.string.tile_smart_failing, failing),
-                    state.smart.joinToString(" · ") { it.name.removePrefix("/dev/") },
+                    listOf(state.smart.joinToString { it.name.removePrefix("/dev/") }),
                     if (failing == 0) TileColors(bento.calm, bento.calmFg) else TileColors(bento.hot, bento.hotFg),
                     onClick = { onDisks(0) },
                 ),
@@ -565,7 +575,7 @@ private fun Tiles(state: SystemState, selectedKey: String?, onSelect: (String) -
                 Tile(
                     stringResource(R.string.tile_services),
                     if (count == 0) stringResource(R.string.tile_services_ok) else stringResource(R.string.tile_services_failed, count),
-                    if (failed.isNotEmpty()) failed.joinToString(" · ") { it.name } else stringResource(R.string.tile_services_total, state.services.size.takeIf { it > 0 } ?: info.totalServices),
+                    listOf(if (failed.isNotEmpty()) failed.joinToString { it.name } else stringResource(R.string.tile_services_total, state.services.size.takeIf { it > 0 } ?: info.totalServices)),
                     if (count == 0) TileColors(bento.calm, bento.calmFg) else TileColors(bento.hot, bento.hotFg),
                     onClick = { onDisks(1) },
                 ),
@@ -623,7 +633,7 @@ private fun TileCard(tile: Tile, chart: ChartData?, selected: Boolean, onSelect:
             }
             Spacer(Modifier.height(4.dp))
             Text(tile.big, style = BentoType.display(24.sp), color = bento.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (tile.sub.isNotEmpty()) Text(tile.sub, style = BentoType.small, color = tile.colors.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (tile.sub.isNotEmpty()) MetaText(tile.sub, style = BentoType.small, color = tile.colors.fg, maxLines = 1)
         }
         // Drawn last, so the sparkline's fill never covers the outline.
         if (selected) Box(Modifier.matchParentSize().border(2.dp, hue ?: bento.chart.accent, shape))

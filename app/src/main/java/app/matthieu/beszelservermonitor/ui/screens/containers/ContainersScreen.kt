@@ -51,10 +51,12 @@ import app.matthieu.beszelservermonitor.ui.WhileVisible
 import app.matthieu.beszelservermonitor.ui.appViewModel
 import app.matthieu.beszelservermonitor.ui.components.BentoCard
 import app.matthieu.beszelservermonitor.ui.components.BentoIcons
+import app.matthieu.beszelservermonitor.ui.components.CountTitle
 import app.matthieu.beszelservermonitor.ui.components.DetailHeader
 import app.matthieu.beszelservermonitor.ui.components.EmptyCard
 import app.matthieu.beszelservermonitor.ui.components.ErrorCard
 import app.matthieu.beszelservermonitor.ui.components.Loading
+import app.matthieu.beszelservermonitor.ui.components.MetaText
 import app.matthieu.beszelservermonitor.ui.components.ScreenTitle
 import app.matthieu.beszelservermonitor.ui.components.SearchField
 import app.matthieu.beszelservermonitor.ui.components.StatusDot
@@ -175,11 +177,11 @@ fun ContainersScreen(systemId: String?, onBack: (() -> Unit)?) {
             item {
                 val systemName = systemId?.let { state.systems[it]?.name }
                 if (onBack != null) {
-                    DetailHeader(stringResource(R.string.containers_title), systemName, onBack)
+                    DetailHeader(stringResource(R.string.containers_title), listOfNotNull(systemName), onBack)
                 } else {
                     ScreenTitle(
                         stringResource(R.string.containers_title),
-                        pluralStringResource(R.plurals.containers_subtitle, groups.size, groups.size),
+                        listOf(pluralStringResource(R.plurals.containers_subtitle, groups.size, groups.size)),
                     )
                 }
             }
@@ -200,11 +202,10 @@ fun ContainersScreen(systemId: String?, onBack: (() -> Unit)?) {
                     item { SearchField(query, { query = it }, stringResource(R.string.containers_search), Modifier.padding(horizontal = 16.dp)) }
                     groups.forEach { (sysId, containers) ->
                         item(key = "h-$sysId") {
-                            Text(
-                                "${state.systems[sysId]?.name ?: sysId} · ${containers.size}",
-                                style = BentoType.title(14.sp),
-                                color = bento.ink,
-                                modifier = Modifier.padding(start = 20.dp, top = 6.dp),
+                            CountTitle(
+                                state.systems[sysId]?.name ?: sysId,
+                                containers.size,
+                                Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp),
                             )
                         }
                         val sorted = containers.sortedWith(compareByDescending<ContainerRecord> { it.isProblem() }.thenByDescending { it.memory })
@@ -258,12 +259,11 @@ private fun ContainerCard(c: ContainerRecord, expanded: Boolean, onToggle: () ->
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(c.name, style = BentoType.title(), color = bento.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    listOfNotNull(c.image.ifBlank { null }, c.ports.ifBlank { null }).joinToString(" · "),
+                MetaText(
+                    listOf(c.image, c.ports),
                     style = BentoType.small,
                     color = if (problem && expanded) bento.hotFg else bento.mute,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
             Spacer(Modifier.width(8.dp))
@@ -275,13 +275,13 @@ private fun ContainerCard(c: ContainerRecord, expanded: Boolean, onToggle: () ->
         }
         if (expanded) {
             Spacer(Modifier.height(10.dp))
-            Text(
+            MetaText(
                 listOfNotNull(
                     stringResource(R.string.container_cpu, Format.pct(c.cpu)),
                     stringResource(R.string.container_ram, Format.megabytes(c.memory)),
                     c.net.takeIf { it > 0 }?.let { "⇅ " + Format.netRate((it * 1024 * 1024).toLong()) },
                     c.status.ifBlank { null },
-                ).joinToString(" · "),
+                ),
                 style = BentoType.small,
                 color = if (problem) bento.hotFg else bento.mute,
             )

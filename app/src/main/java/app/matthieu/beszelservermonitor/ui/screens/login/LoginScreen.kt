@@ -60,6 +60,7 @@ import app.matthieu.beszelservermonitor.ui.PromptText
 import app.matthieu.beszelservermonitor.ui.appViewModel
 import app.matthieu.beszelservermonitor.ui.rememberBiometricUnlocker
 import app.matthieu.beszelservermonitor.ui.components.BentoCard
+import app.matthieu.beszelservermonitor.ui.components.MetaText
 import app.matthieu.beszelservermonitor.ui.theme.BentoType
 import app.matthieu.beszelservermonitor.ui.theme.LocalBento
 import kotlinx.coroutines.CancellationException
@@ -340,11 +341,11 @@ fun LoginScreen() {
                 vm.credential?.let { saved ->
                     OutlineButton(
                         stringResource(R.string.login_bio_button),
-                        "${saved.email} · ${saved.hubUrl.removePrefix("https://").removePrefix("http://").trimEnd('/')}",
+                        listOf(saved.email, saved.hubUrl.removePrefix("https://").removePrefix("http://").trimEnd('/')),
                     ) { biometricSignIn() }
                 }
             }
-            OutlineButton(stringResource(R.string.login_demo), stringResource(R.string.login_demo_desc)) {
+            OutlineButton(stringResource(R.string.login_demo), listOf(stringResource(R.string.login_demo_desc))) {
                 scope.launch { vm.demoSignIn() }
             }
             Text(stringResource(R.string.login_footer), style = BentoType.small, color = bento.mute, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
@@ -379,7 +380,7 @@ private fun BiometricBox(checked: Boolean, onChange: (Boolean) -> Unit) {
 
 /** Another way in than the form: its [title] and, below, what it opens. */
 @Composable
-private fun OutlineButton(title: String, detail: String, onClick: () -> Unit) {
+private fun OutlineButton(title: String, detail: List<String>, onClick: () -> Unit) {
     val bento = LocalBento.current
     Column(
         Modifier
@@ -391,7 +392,7 @@ private fun OutlineButton(title: String, detail: String, onClick: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(title, style = BentoType.title(), color = bento.ink)
-        Text(
+        MetaText(
             detail,
             style = BentoType.small,
             color = bento.mute,
