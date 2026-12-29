@@ -65,7 +65,38 @@ class ModelsTest {
         )
         assertEquals(ContainerHealth.UNHEALTHY, c.health)
         assertTrue(c.isRunning)
-        val stopped = c.copy(status = "Exited (0) 2 hours ago")
-        assertFalse(stopped.isRunning)
+        assertTrue(c.hasProblem)
+    }
+
+    @Test
+    fun stoppedContainersAreAProblemOnlyWhenTheyFailed() {
+        fun container(status: String) = ContainerRecord(id = "c", status = status)
+        listOf("Exited (0) 2 hours ago", "Exited (143) 3 days ago", "Created", "Up 5 minutes (Paused)").forEach {
+            assertFalse(it, container(it).isRunning)
+            assertFalse(it, container(it).hasProblem)
+        }
+        assertTrue(container("Up 5 minutes (Paused)").isPaused)
+        listOf("Exited (1) 2 hours ago", "Exited (137) 2 hours ago", "Restarting (1) 4 seconds ago", "Dead").forEach {
+            assertFalse(it, container(it).isRunning)
+            assertTrue(it, container(it).hasProblem)
+        }
+        // Old agents send running containers without a status.
+        assertTrue(container("").isRunning)
+    }
+
+    @Test
+    fun parsesBeszel022Fields() {
+        val s = BeszelJson.decodeFromString(
+            SystemRecord.serializer(),
+            """{"id":"s1","status":"up","tags":["prod"],"info":{"cpu":3,"bb":3000,"bs":1000,"br":2000,"ip":41.5,"sp":null,
+               "pu":[12,3,2],"cn":[8,1],"ls":1796500000,"pve":[4,2],"pvc":true,"os":4,"wf":{"wlan0":{"s":"x","a":true}}}}""",
+        )
+        assertEquals(41.5, s.info.inodesPct, 0.0)
+        assertEquals(listOf(12, 3, 2), s.info.packageUpdates)
+        val c = BeszelJson.decodeFromString(
+            ContainerRecord.serializer(),
+            """{"id":"c","status":"Up 2 days","net":1048576,"stack":"web","diskIo":true,"diskRead":10,"diskWrite":0}""",
+        )
+        assertEquals(1_048_576.0, c.net, 0.0)
     }
 }

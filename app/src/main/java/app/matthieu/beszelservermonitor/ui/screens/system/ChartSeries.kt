@@ -21,11 +21,11 @@ enum class ChartKind {
 }
 
 enum class ChartUnit {
-    PERCENT, BYTES, NET_RATE, DISK_RATE, CELSIUS, LOAD, WATTS;
+    PERCENT, MEMORY, NET_RATE, DISK_RATE, CELSIUS, LOAD, WATTS;
 
     fun format(value: Double): String = when (this) {
         PERCENT -> Format.pct(value)
-        BYTES -> Format.bytes(value)
+        MEMORY -> Format.memory(value)
         NET_RATE -> Format.netRate(value.toLong())
         DISK_RATE -> Format.diskRate(value.toLong())
         CELSIUS -> Format.temp(value)
@@ -188,7 +188,7 @@ object ChartSeries {
             pages += page(
                 "swap", ChartKind.SWAP,
                 listOf(line(R.string.line_used, "used") { it.swapUsedBytes }),
-                ChartUnit.BYTES,
+                ChartUnit.MEMORY,
                 records.maxOf { it.stats.swapTotalBytes }.toFloat(),
             )
         }
@@ -218,7 +218,7 @@ object ChartSeries {
             pages += entities("docker-cpu", ChartKind.DOCKER_CPU, perContainer { it.cpu }, ChartUnit.PERCENT, null, Headline.SUM, DOCKER_SHOWN)
             pages += entities(
                 "docker-memory", ChartKind.DOCKER_MEMORY,
-                perContainer { it.mem * 1024 * 1024 }, ChartUnit.BYTES, null, Headline.SUM, DOCKER_SHOWN,
+                perContainer { it.mem * 1024 * 1024 }, ChartUnit.MEMORY, null, Headline.SUM, DOCKER_SHOWN,
             )
             val net = perContainer { it.netBps }
             if (net.any { l -> l.points.any { (it ?: 0f) > 0f } }) {
@@ -260,7 +260,7 @@ object ChartSeries {
                     pages += page(
                         "gpu-vram:$id", ChartKind.GPU_VRAM,
                         listOf(line(R.string.line_used, "used") { s -> s.gpus[id]?.let { it.memUsed * 1024 * 1024 } }),
-                        ChartUnit.BYTES, (total * 1024 * 1024).toFloat(),
+                        ChartUnit.MEMORY, (total * 1024 * 1024).toFloat(),
                         name = names.getValue(id),
                     )
                 }

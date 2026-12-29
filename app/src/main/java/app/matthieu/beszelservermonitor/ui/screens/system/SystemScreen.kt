@@ -486,8 +486,8 @@ private fun Tiles(state: SystemState, selectedKey: String?, onSelect: (String) -
                 Format.pct(info.memPct),
                 stats?.let {
                     listOf(
-                        stringResource(R.string.tile_memory_used, Format.bytes(it.memUsedBytes), Format.bytes(it.memTotalBytes)),
-                        stringResource(R.string.tile_memory_swap, Format.bytes(it.swapUsedBytes)),
+                        stringResource(R.string.tile_memory_used, Format.memory(it.memUsedBytes), Format.memory(it.memTotalBytes)),
+                        stringResource(R.string.tile_memory_swap, Format.memory(it.swapUsedBytes)),
                     )
                 }.orEmpty(),
                 pctTile(info.memPct, bento, memAlert),
@@ -653,7 +653,7 @@ private fun DockerCard(containers: List<ContainerRecord>, podman: Boolean, onCli
     ) {
         Row(Modifier.fillMaxWidth()) {
             Text(
-                stringResource(if (podman) R.string.system_podman_count else R.string.system_docker_count, containers.size),
+                stringResource(if (podman) R.string.system_podman_count else R.string.system_docker_count, containers.count { it.isRunning }),
                 style = BentoType.title(14.sp),
                 color = bento.ink,
                 modifier = Modifier.weight(1f),
@@ -673,6 +673,17 @@ private fun DockerCard(containers: List<ContainerRecord>, podman: Boolean, onCli
     }
 }
 
+/** "12 (3 security, 2 phased)": the counts the package manager does not report are left out. */
+@Composable
+private fun updatesText(counts: List<Int>): String {
+    val total = counts.firstOrNull() ?: return ""
+    val details = listOfNotNull(
+        counts.getOrNull(1)?.takeIf { it > 0 }?.let { stringResource(R.string.info_updates_security, it) },
+        counts.getOrNull(2)?.takeIf { it > 0 }?.let { stringResource(R.string.info_updates_phased, it) },
+    )
+    return if (details.isEmpty()) "$total" else "$total (${details.joinToString()})"
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun InfoSheet(system: SystemRecord, details: SystemDetails?, onDismiss: () -> Unit) {
@@ -686,10 +697,10 @@ private fun InfoSheet(system: SystemRecord, details: SystemDetails?, onDismiss: 
         R.string.info_arch to (details?.arch ?: ""),
         R.string.info_cpu to (details?.cpu ?: info.cpuModel),
         R.string.info_cores to listOf(details?.cores ?: info.cores, details?.threads ?: info.threads).filter { it > 0 }.joinToString(" / "),
-        R.string.info_memory to (details?.memory?.takeIf { it > 0 }?.let { Format.bytes(it) } ?: ""),
+        R.string.info_memory to (details?.memory?.takeIf { it > 0 }?.let { Format.memory(it) } ?: ""),
         R.string.info_uptime to (info.uptimeSeconds.takeIf { it > 0 }?.let { Format.uptime(it) } ?: ""),
         R.string.info_agent to info.agentVersion,
-        R.string.info_updates to (info.packageUpdates.takeIf { it.isNotEmpty() }?.joinToString(" / ") ?: ""),
+        R.string.info_updates to updatesText(info.packageUpdates),
     ).filter { it.second.isNotBlank() }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = bento.surf) {
         Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 20.dp)) {

@@ -84,6 +84,7 @@ fun alertLabel(name: String): Int = when (name) {
     "CPUSteal" -> R.string.alert_cpu_steal
     "Memory" -> R.string.alert_memory
     "Disk" -> R.string.alert_disk
+    "Inodes" -> R.string.alert_inodes
     "Temperature" -> R.string.alert_temperature
     "Bandwidth" -> R.string.alert_bandwidth
     "NetworkMonitorLoss" -> R.string.alert_netmon_loss
@@ -94,7 +95,9 @@ fun alertLabel(name: String): Int = when (name) {
     "LoadAvg15" -> R.string.alert_load15
     "Battery" -> R.string.alert_battery
     "ContainerHealth" -> R.string.alert_container_health
+    "PackageUpdates" -> R.string.alert_package_updates
     "SystemdFailed" -> R.string.alert_systemd_failed
+    "Reboot" -> R.string.alert_reboot
     else -> R.string.alert_other
 }
 
@@ -107,6 +110,7 @@ fun alertTitle(name: String): Int = when (name) {
     "CPUSteal" -> R.string.alert_title_cpu_steal
     "Memory" -> R.string.alert_title_memory
     "Disk" -> R.string.alert_title_disk
+    "Inodes" -> R.string.alert_title_inodes
     "Temperature" -> R.string.alert_title_temperature
     "Bandwidth" -> R.string.alert_title_bandwidth
     "NetworkMonitorLoss" -> R.string.alert_title_netmon_loss
@@ -117,7 +121,9 @@ fun alertTitle(name: String): Int = when (name) {
     "LoadAvg15" -> R.string.alert_title_load15
     "Battery" -> R.string.alert_title_battery
     "ContainerHealth" -> R.string.alert_title_container_health
+    "PackageUpdates" -> R.string.alert_title_package_updates
     "SystemdFailed" -> R.string.alert_title_systemd_failed
+    "Reboot" -> R.string.alert_title_reboot
     else -> R.string.alert_other
 }
 
@@ -130,6 +136,7 @@ fun alertDescription(name: String): Int? = when (name) {
     "CPUSteal" -> R.string.alert_desc_cpu_steal
     "Memory" -> R.string.alert_desc_memory
     "Disk" -> R.string.alert_desc_disk
+    "Inodes" -> R.string.alert_desc_inodes
     "Temperature" -> R.string.alert_desc_temperature
     "Bandwidth" -> R.string.alert_desc_bandwidth
     "NetworkMonitorLoss" -> R.string.alert_desc_netmon_loss
@@ -140,8 +147,18 @@ fun alertDescription(name: String): Int? = when (name) {
     "LoadAvg15" -> R.string.alert_desc_load15
     "Battery" -> R.string.alert_desc_battery
     "ContainerHealth" -> R.string.alert_desc_container_health
+    "PackageUpdates" -> R.string.alert_desc_package_updates
     "SystemdFailed" -> R.string.alert_desc_systemd_failed
+    "Reboot" -> R.string.alert_desc_reboot
     else -> null
+}
+
+/** Which updates a "PackageUpdates" rule counts, from its value. */
+@StringRes
+fun alertChoiceLabel(value: Double): Int = when (value) {
+    1.0 -> R.string.alert_updates_security
+    2.0 -> R.string.alert_updates_normal
+    else -> R.string.alert_updates_all
 }
 
 fun alertUnit(name: String): String = Format.unit(AlertSpec.of(name)?.unit.orEmpty())
@@ -150,7 +167,9 @@ fun alertUnit(name: String): String = Format.unit(AlertSpec.of(name)?.unit.orEmp
 fun alertThreshold(name: String, value: Double): String {
     val spec = AlertSpec.of(name)
     val unit = alertUnit(name)
-    return Format.decimal(value, spec?.decimals ?: 0) + if (unit.isEmpty()) "" else " $unit"
+    // A threshold set in the web UI can be finer than the app's step: show it as it is.
+    val decimals = if (value % 1.0 != 0.0) 1 else spec?.decimals ?: 0
+    return Format.decimal(value, decimals) + if (unit.isEmpty()) "" else " $unit"
 }
 
 /** One-line summary of a rule: "> 80 % for 10 min", "offline for 5 min"… */
@@ -161,6 +180,7 @@ fun alertRuleText(name: String, value: Double, minutes: Double): String {
     return when {
         name == "Status" -> stringResource(R.string.rule_status, min)
         name == "ContainerHealth" -> stringResource(R.string.rule_unhealthy, min)
+        spec != null && spec.choices.isNotEmpty() -> stringResource(alertChoiceLabel(value))
         spec != null && !spec.hasThreshold -> stringResource(R.string.rule_any)
         spec != null && !spec.hasDuration ->
             stringResource(if (spec.below) R.string.rule_below_now else R.string.rule_above_now, alertThreshold(name, value))
@@ -176,8 +196,9 @@ fun alertCurrentValue(name: String, system: SystemRecord?): Double? {
         "CPU" -> info.cpu
         "Memory" -> info.memPct
         "Disk" -> info.diskPct
+        "Inodes" -> info.inodesPct
         "Temperature" -> info.dashboardTemp
-        "Bandwidth" -> info.bandwidthBytesPerSec / 1024.0 / 1024.0
+        "Bandwidth" -> info.bandwidthBytesPerSec / 1_000_000.0
         "GPU" -> info.gpuPct
         "LoadAvg1" -> info.loadAvg.getOrNull(0)
         "LoadAvg5" -> info.loadAvg.getOrNull(1)

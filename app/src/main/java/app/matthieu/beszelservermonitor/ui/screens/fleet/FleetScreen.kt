@@ -512,9 +512,10 @@ private fun SystemTile(system: SystemRecord, alerts: List<AlertRecord>, now: Ins
 private fun ContainersCard(containers: List<ContainerRecord>, onClick: () -> Unit) {
     val bento = LocalBento.current
     val unhealthy = containers.filter { it.health == ContainerHealth.UNHEALTHY }
-    val stopped = containers.filter { !it.isRunning }
+    val failed = containers.filter { it.isCrashed }
+    val running = containers.count { it.isRunning }
     val problems = unhealthy.map { stringResource(R.string.container_unhealthy_name, it.name) } +
-        stopped.map { stringResource(R.string.container_stopped_name, it.name) }
+        failed.map { stringResource(R.string.container_failed_name, it.name) }
     Row(
         Modifier
             .padding(start = 16.dp, end = 16.dp, top = 10.dp)
@@ -529,7 +530,7 @@ private fun ContainersCard(containers: List<ContainerRecord>, onClick: () -> Uni
         Icon(BentoIcons.Containers, contentDescription = null, tint = bento.ink, modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(pluralStringResource(R.plurals.containers_count, containers.size, containers.size), style = BentoType.title(), color = bento.ink)
+            Text(pluralStringResource(R.plurals.containers_count, running, running), style = BentoType.title(), color = bento.ink)
             Text(
                 if (problems.isEmpty()) stringResource(R.string.containers_all_healthy) else problems.joinToString(),
                 style = BentoType.small,

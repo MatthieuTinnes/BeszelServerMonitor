@@ -36,7 +36,8 @@ object AlertEditorRules {
     fun draftOf(spec: AlertSpec, rule: AlertRecord?): AlertDraft = if (rule != null) {
         AlertDraft(
             enabled = true,
-            value = if (spec.hasThreshold) spec.clamp(rule.value) else rule.value,
+            // Not clamped: changing the duration must not change a threshold set elsewhere.
+            value = rule.value,
             minutes = if (spec.hasDuration) AlertSpec.clampDuration(rule.min.toInt()) else 0,
         )
     } else {
@@ -210,7 +211,7 @@ class AlertEditor(
         saving[spec.name] = (saving[spec.name] ?: 0) + 1
         try {
             if (draft.enabled) {
-                repo.upsertAlert(systemIds, spec.name, if (spec.hasThreshold) draft.value else 0.0, if (spec.hasDuration) draft.minutes else 0)
+                repo.upsertAlert(systemIds, spec.name, if (spec.hasValue) draft.value else 0.0, if (spec.hasDuration) draft.minutes else 0)
             } else {
                 repo.deleteAlert(systemIds, spec.name)
             }

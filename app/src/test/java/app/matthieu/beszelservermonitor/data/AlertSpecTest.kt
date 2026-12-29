@@ -28,6 +28,26 @@ class AlertSpecTest {
     }
 
     @Test
+    fun highThresholdsSetInTheWebUiAreKept() {
+        // Beszel 0.22 allows loads up to 1000, and bandwidth goes up to 5 GB/s.
+        assertEquals(150.0, load.clamp(150.0), 0.0)
+        val bandwidth = AlertSpec.of("Bandwidth")!!
+        assertEquals(2000.0, bandwidth.clamp(2000.0), 0.0)
+        val rule = AlertRecord(id = "a", system = "s1", name = "Bandwidth", value = 307.2, min = 10.0)
+        assertEquals(307.2, AlertEditorRules.draftOf(bandwidth, rule).value, 0.0)
+    }
+
+    @Test
+    fun packageUpdatesValueIsAChoice() {
+        val updates = AlertSpec.of("PackageUpdates")!!
+        assertTrue(updates.hasValue)
+        assertFalse(updates.hasThreshold)
+        assertEquals(1.0, updates.clamp(1.0), 0.0)
+        assertEquals(2.0, updates.clamp(7.0), 0.0)
+        assertFalse(AlertSpec.of("Reboot")!!.hasValue)
+    }
+
+    @Test
     fun parsesHubVersions() {
         assertEquals(HubVersion(0, 21, 2), HubVersion.parse("0.21.2"))
         assertEquals(HubVersion(0, 18, 0), HubVersion.parse("v0.18"))
@@ -47,13 +67,16 @@ class AlertSpecTest {
         assertTrue("SystemdFailed" in AlertSpec.available(HubVersion(0, 18, 7), listOf("SystemdFailed")).map { it.name })
         val v0211 = AlertSpec.available(HubVersion(0, 21, 1)).map { it.name }
         assertTrue("NetworkMonitorCert" in v0211)
+        val new = setOf("Inodes", "PackageUpdates", "Reboot")
+        assertTrue(v0211.none { it in new })
+        assertTrue(AlertSpec.available(HubVersion(0, 22, 0)).map { it.name }.containsAll(new))
         assertEquals(AlertSpec.ALL.size, AlertSpec.available(null).size)
     }
 
     @Test
     fun draftComesFromTheRuleOrTheDefaults() {
         val rule = AlertRecord(id = "a", system = "s1", name = "CPU", value = 73.4, min = 75.0)
-        assertEquals(AlertDraft(true, 73.0, 60), AlertEditorRules.draftOf(cpu, rule))
+        assertEquals(AlertDraft(true, 73.4, 60), AlertEditorRules.draftOf(cpu, rule))
         assertEquals(AlertDraft(false, 80.0, 10), AlertEditorRules.draftOf(cpu, null))
         val battery = AlertSpec.of("Battery")!!
         assertEquals(20.0, AlertEditorRules.draftOf(battery, null).value, 0.0)

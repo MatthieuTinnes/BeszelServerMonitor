@@ -99,6 +99,7 @@ internal object DemoData {
         val image: String,
         val cpu: Double,
         val memory: Double,
+        /** MB/s */
         val net: Double,
         val status: String = "Up 6 days",
         val health: Int = 2,
@@ -116,7 +117,7 @@ internal object DemoData {
             put("health", health)
             put("cpu", cpu)
             put("memory", memory)
-            put("net", net)
+            put("net", (net * 1_000_000).roundToLong())
             put("image", image)
             put("ports", ports)
             put("updated", System.currentTimeMillis())
