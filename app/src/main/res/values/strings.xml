@@ -262,7 +262,10 @@
     <string name="containers_paused_one">paused</string>
     <string name="containers_failed_one">failed</string>
     <string name="containers_starting">starting</string>
-    <string name="containers_search">Search name, image, port…</string>
+    <string name="containers_search">Search name, image, stack…</string>
+    <string name="containers_by_system">By system</string>
+    <string name="containers_by_stack">By stack</string>
+    <string name="containers_no_stack">Without a stack</string>
     <string name="container_cpu">CPU %1$s</string>
     <string name="container_ram">RAM %1$s</string>
     <string name="container_update_available">Image update available</string>

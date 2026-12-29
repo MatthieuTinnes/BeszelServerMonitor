@@ -106,5 +106,6 @@ class ModelsTest {
             """{"id":"c","status":"Up 2 days","net":1048576,"stack":"web","diskIo":true,"diskRead":10,"diskWrite":0}""",
         )
         assertEquals(1_048_576.0, c.net, 0.0)
+        assertEquals("web", c.stack)
     }
 }

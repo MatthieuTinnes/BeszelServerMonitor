@@ -260,7 +260,10 @@
     <string name="containers_paused_one">en pause</string>
     <string name="containers_failed_one">en erreur</string>
     <string name="containers_starting">démarrage</string>
-    <string name="containers_search">Rechercher nom, image, port…</string>
+    <string name="containers_search">Rechercher nom, image, stack…</string>
+    <string name="containers_by_system">Par système</string>
+    <string name="containers_by_stack">Par stack</string>
+    <string name="containers_no_stack">Sans stack</string>
     <string name="container_cpu">CPU %1$s</string>
     <string name="container_ram">RAM %1$s</string>
     <string name="container_update_available">Mise à jour de l\'image disponible</string>

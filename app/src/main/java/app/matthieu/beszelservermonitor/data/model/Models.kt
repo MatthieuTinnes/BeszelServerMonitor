@@ -274,6 +274,8 @@ data class ContainerRecord(
     /** Unix milliseconds */
     val updated: Long = 0,
     val updatable: Boolean = false,
+    /** Swarm stack or Compose project; empty for a lone container and before Beszel 0.22. */
+    val stack: String = "",
 ) {
     val health: ContainerHealth get() = ContainerHealth.from(rawHealth)
 

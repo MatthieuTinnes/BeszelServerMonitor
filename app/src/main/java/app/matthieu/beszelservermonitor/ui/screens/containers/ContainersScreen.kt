@@ -39,9 +39,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.matthieu.beszelservermonitor.R
 import app.matthieu.beszelservermonitor.data.BeszelRepository
+import app.matthieu.beszelservermonitor.data.local.SessionStore
 import app.matthieu.beszelservermonitor.data.model.ContainerHealth
 import app.matthieu.beszelservermonitor.data.model.ContainerRecord
 import app.matthieu.beszelservermonitor.data.model.SystemRecord
@@ -51,6 +53,7 @@ import app.matthieu.beszelservermonitor.ui.WhileVisible
 import app.matthieu.beszelservermonitor.ui.appViewModel
 import app.matthieu.beszelservermonitor.ui.components.BentoCard
 import app.matthieu.beszelservermonitor.ui.components.BentoIcons
+import app.matthieu.beszelservermonitor.ui.components.ChipRow
 import app.matthieu.beszelservermonitor.ui.components.CountTitle
 import app.matthieu.beszelservermonitor.ui.components.DetailHeader
 import app.matthieu.beszelservermonitor.ui.components.EmptyCard
@@ -66,6 +69,7 @@ import app.matthieu.beszelservermonitor.ui.theme.BentoType
 import app.matthieu.beszelservermonitor.ui.theme.LocalBento
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -78,11 +82,21 @@ data class ContainersState(
     val systems: Map<String, SystemRecord> = emptyMap(),
 )
 
-class ContainersViewModel(private val repo: BeszelRepository, private val systemId: String?) : ViewModel() {
+class ContainersViewModel(
+    private val repo: BeszelRepository,
+    private val store: SessionStore,
+    private val systemId: String?,
+) : ViewModel() {
     var state by mutableStateOf(ContainersState())
         private set
     var sheet by mutableStateOf<LogSheet?>(null)
         private set
+
+    val byStack: Flow<Boolean> = store.containersByStack
+
+    fun setByStack(value: Boolean) {
+        viewModelScope.launch { store.setContainersByStack(value) }
+    }
 
     fun refresh(pull: Boolean = false) {
         viewModelScope.launch { load(pull) }
@@ -147,20 +161,20 @@ class ContainersViewModel(private val repo: BeszelRepository, private val system
 
 @Composable
 fun ContainersScreen(systemId: String?, onBack: (() -> Unit)?) {
-    val vm = appViewModel { ContainersViewModel(it.repository, systemId) }
+    val vm = appViewModel { ContainersViewModel(it.repository, it.store, systemId) }
     val state = vm.state
     val bento = LocalBento.current
     var query by rememberSaveable { mutableStateOf("") }
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
     WhileVisible(vm) { vm.observe() }
 
-    val filtered = state.containers.filter { c ->
-        query.isBlank() || listOf(c.name, c.image, c.ports, state.systems[c.system]?.name.orEmpty()).any { it.contains(query.trim(), ignoreCase = true) }
-    }
-    val groups = filtered
-        .groupBy { it.system }
-        .toList()
-        .sortedWith(compareByDescending<Pair<String, List<ContainerRecord>>> { (_, list) -> list.any { it.hasProblem } }.thenBy { (id, _) -> state.systems[id]?.name?.lowercase() ?: id })
+    // Without any stack (none in use, or a hub before 0.22) there is nothing to choose.
+    val hasStacks = state.containers.any { it.stack.isNotEmpty() }
+    val stackPref by vm.byStack.collectAsStateWithLifecycle(false)
+    val byStack = hasStacks && stackPref
+    val filtered = state.containers.filter { it.matches(query, state.systems) }
+    val groups = filtered.grouped(state.systems, byStack)
+    val systemCount = filtered.distinctBy { it.system }.size
 
     val healthy = state.containers.count { it.isRunning && !it.hasProblem }
     val unhealthy = state.containers.count { it.health == ContainerHealth.UNHEALTHY }
@@ -179,7 +193,7 @@ fun ContainersScreen(systemId: String?, onBack: (() -> Unit)?) {
                 } else {
                     ScreenTitle(
                         stringResource(R.string.containers_title),
-                        listOf(pluralStringResource(R.plurals.containers_subtitle, groups.size, groups.size)),
+                        listOf(pluralStringResource(R.plurals.containers_subtitle, systemCount, systemCount)),
                     )
                 }
             }
@@ -198,20 +212,29 @@ fun ContainersScreen(systemId: String?, onBack: (() -> Unit)?) {
                         }
                     }
                     item { SearchField(query, { query = it }, stringResource(R.string.containers_search), Modifier.padding(horizontal = 16.dp)) }
-                    groups.forEach { (sysId, containers) ->
-                        item(key = "h-$sysId") {
+                    if (hasStacks) item {
+                        ChipRow(
+                            listOf(stringResource(R.string.containers_by_system), stringResource(R.string.containers_by_stack)),
+                            if (byStack) 1 else 0,
+                            { vm.setByStack(it == 1) },
+                            Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
+                    groups.forEach { group ->
+                        item(key = "h-${group.key}") {
                             CountTitle(
-                                state.systems[sysId]?.name ?: sysId,
-                                containers.size,
+                                group.title ?: stringResource(R.string.containers_no_stack),
+                                group.containers.size,
                                 Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp),
                             )
                         }
-                        val sorted = containers.sortedWith(compareByDescending<ContainerRecord> { it.hasProblem }.thenByDescending { it.memory })
-                        items(sorted, key = { "${it.system}/${it.id}" }) { c ->
+                        items(group.containers, key = { "${it.system}/${it.id}" }) { c ->
                             val key = "${c.system}/${c.id}"
                             ContainerCard(
                                 c,
-                                expanded = expanded == key || (expanded == null && c.hasProblem && c == sorted.first()),
+                                // The heading names the system or the stack: the card says the other one.
+                                place = if (!byStack) c.stack else if (systemId == null) state.systems[c.system]?.name.orEmpty() else "",
+                                expanded = expanded == key || (expanded == null && c.hasProblem && c == group.containers.first()),
                                 onToggle = { expanded = if (expanded == key) "" else key },
                                 onLogs = { vm.openLogs(c) },
                                 onDetails = { vm.openDetails(c) },
@@ -236,7 +259,7 @@ private fun Counter(count: Int, label: String, bg: androidx.compose.ui.graphics.
 }
 
 @Composable
-private fun ContainerCard(c: ContainerRecord, expanded: Boolean, onToggle: () -> Unit, onLogs: () -> Unit, onDetails: () -> Unit) {
+private fun ContainerCard(c: ContainerRecord, place: String, expanded: Boolean, onToggle: () -> Unit, onLogs: () -> Unit, onDetails: () -> Unit) {
     val bento = LocalBento.current
     val problem = c.hasProblem
     val (dot, badge) = when {
@@ -260,7 +283,7 @@ private fun ContainerCard(c: ContainerRecord, expanded: Boolean, onToggle: () ->
             Column(Modifier.weight(1f)) {
                 Text(c.name, style = BentoType.title(), color = bento.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 MetaText(
-                    listOf(c.image, c.ports),
+                    listOf(place, c.image, c.ports),
                     style = BentoType.small,
                     color = if (problem && expanded) bento.hotFg else bento.mute,
                     maxLines = 1,

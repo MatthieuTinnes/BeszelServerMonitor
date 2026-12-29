@@ -148,6 +148,13 @@ class SessionStore(private val context: Context) {
         }
     }
 
+    /** Whether the containers are grouped by stack rather than by system. */
+    val containersByStack: Flow<Boolean> = context.dataStore.data.map { it[CONTAINERS_BY_STACK] ?: false }
+
+    suspend fun setContainersByStack(value: Boolean) {
+        context.dataStore.edit { it[CONTAINERS_BY_STACK] = value }
+    }
+
     /** Last hub URL and e-mail, to prefill the login form after a logout. */
     val lastLogin: Flow<Pair<String, String>> = context.dataStore.data.map {
         (it[HUB_URL] ?: "") to (it[EMAIL] ?: "")
@@ -300,6 +307,7 @@ class SessionStore(private val context: Context) {
         val FLEET_SORT = stringPreferencesKey("fleet_sort")
         val FLEET_DESC = booleanPreferencesKey("fleet_desc")
         val FLEET_COLUMNS = stringPreferencesKey("fleet_columns")
+        val CONTAINERS_BY_STACK = booleanPreferencesKey("containers_by_stack")
         val BIO_HUB = stringPreferencesKey("bio_hub")
         val BIO_EMAIL = stringPreferencesKey("bio_email")
         val BIO_SEALED = stringPreferencesKey("bio_sealed")

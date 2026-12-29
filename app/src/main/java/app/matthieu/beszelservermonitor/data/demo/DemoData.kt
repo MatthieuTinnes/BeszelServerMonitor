@@ -107,6 +107,8 @@ internal object DemoData {
         val health: Int = 2,
         val ports: String = "",
         val updatable: Boolean = false,
+        /** Compose project or Swarm stack. */
+        val stack: String = "",
     ) {
         fun json(tick: Int?) = buildJsonObject {
             val w = if (tick != null) wave(tick, id.hashCode() % 97) else 0.0
@@ -124,6 +126,7 @@ internal object DemoData {
             put("ports", ports)
             put("updated", System.currentTimeMillis())
             put("updatable", updatable)
+            put("stack", stack)
         }
     }
 
@@ -276,22 +279,22 @@ internal object DemoData {
     )
 
     val CONTAINERS = listOf(
-        DemoContainer("c01", "nas", "immich-server", "ghcr.io/immich-app/immich-server:v1.122.3", 6.4, 1_480.0, 0.42, ports = "2283"),
-        DemoContainer("c02", "nas", "immich-ml", "ghcr.io/immich-app/immich-machine-learning:v1.122.3", 12.8, 2_210.0, 0.03),
-        DemoContainer("c03", "nas", "nextcloud", "nextcloud:30-apache", 3.1, 912.0, 0.88, ports = "8080", updatable = true),
-        DemoContainer("c04", "nas", "postgres", "postgres:16-alpine", 2.2, 640.0, 0.12, ports = "5432"),
-        DemoContainer("c05", "nas", "redis", "redis:7.4-alpine", 0.6, 84.0, 0.05, health = 0),
+        DemoContainer("c01", "nas", "immich-server", "ghcr.io/immich-app/immich-server:v1.122.3", 6.4, 1_480.0, 0.42, ports = "2283", stack = "immich"),
+        DemoContainer("c02", "nas", "immich-ml", "ghcr.io/immich-app/immich-machine-learning:v1.122.3", 12.8, 2_210.0, 0.03, stack = "immich"),
+        DemoContainer("c03", "nas", "nextcloud", "nextcloud:30-apache", 3.1, 912.0, 0.88, ports = "8080", updatable = true, stack = "nextcloud"),
+        DemoContainer("c04", "nas", "postgres", "postgres:16-alpine", 2.2, 640.0, 0.12, ports = "5432", stack = "nextcloud"),
+        DemoContainer("c05", "nas", "redis", "redis:7.4-alpine", 0.6, 84.0, 0.05, health = 0, stack = "nextcloud"),
         DemoContainer("c06", "nas", "traefik", "traefik:v3.2", 0.9, 61.0, 1.36, ports = "80, 443"),
-        DemoContainer("c07", "nas", "grafana", "grafana/grafana:11.3.0", 0.7, 148.0, 0.02, ports = "3000"),
-        DemoContainer("c08", "nas", "prometheus", "prom/prometheus:v2.55.1", 1.8, 412.0, 0.09, ports = "9090"),
-        DemoContainer("c09", "media", "jellyfin", "jellyfin/jellyfin:10.10.3", 14.2, 1_720.0, 9.80, ports = "8096", updatable = true),
-        DemoContainer("c10", "media", "sonarr", "linuxserver/sonarr:4.0.11", 1.2, 286.0, 0.21, ports = "8989"),
-        DemoContainer("c11", "media", "qbittorrent", "linuxserver/qbittorrent:5.0.2", 4.6, 356.0, 3.40, status = "Up 2 hours", health = 1),
-        DemoContainer("c12", "web", "nginx", "nginx:1.27-alpine", 8.9, 96.0, 4.12, ports = "80, 443"),
-        DemoContainer("c13", "web", "app", "registry.example.net/shop/app:2.14.0", 41.3, 1_260.0, 2.05, ports = "3000"),
-        DemoContainer("c14", "web", "worker", "registry.example.net/shop/worker:2.14.0", 9.7, 540.0, 0.18, health = 3),
-        DemoContainer("c15", "db", "postgres-main", "postgres:16", 31.5, 18_400.0, 2.60, ports = "5432"),
-        DemoContainer("c16", "db", "pgbouncer", "edoburu/pgbouncer:1.23.1", 1.1, 22.0, 1.94, ports = "6432"),
+        DemoContainer("c07", "nas", "grafana", "grafana/grafana:11.3.0", 0.7, 148.0, 0.02, ports = "3000", stack = "monitoring"),
+        DemoContainer("c08", "nas", "prometheus", "prom/prometheus:v2.55.1", 1.8, 412.0, 0.09, ports = "9090", stack = "monitoring"),
+        DemoContainer("c09", "media", "jellyfin", "jellyfin/jellyfin:10.10.3", 14.2, 1_720.0, 9.80, ports = "8096", updatable = true, stack = "media"),
+        DemoContainer("c10", "media", "sonarr", "linuxserver/sonarr:4.0.11", 1.2, 286.0, 0.21, ports = "8989", stack = "media"),
+        DemoContainer("c11", "media", "qbittorrent", "linuxserver/qbittorrent:5.0.2", 4.6, 356.0, 3.40, status = "Up 2 hours", health = 1, stack = "media"),
+        DemoContainer("c12", "web", "nginx", "nginx:1.27-alpine", 8.9, 96.0, 4.12, ports = "80, 443", stack = "shop"),
+        DemoContainer("c13", "web", "app", "registry.example.net/shop/app:2.14.0", 41.3, 1_260.0, 2.05, ports = "3000", stack = "shop"),
+        DemoContainer("c14", "web", "worker", "registry.example.net/shop/worker:2.14.0", 9.7, 540.0, 0.18, health = 3, stack = "shop"),
+        DemoContainer("c15", "db", "postgres-main", "postgres:16", 31.5, 18_400.0, 2.60, ports = "5432", stack = "shop"),
+        DemoContainer("c16", "db", "pgbouncer", "edoburu/pgbouncer:1.23.1", 1.1, 22.0, 1.94, ports = "6432", stack = "shop"),
         DemoContainer("c17", "dns", "pihole", "pihole/pihole:2024.07.0", 1.4, 118.0, 0.07, ports = "53, 80"),
         DemoContainer("c18", "gpu", "ollama", "ollama/ollama:0.4.7", 22.6, 6_850.0, 0.31, ports = "11434"),
     )
