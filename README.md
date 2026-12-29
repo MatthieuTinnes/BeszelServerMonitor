@@ -26,7 +26,7 @@ Get it from <a href="https://github.com/MatthieuTinnes/BeszelServerMonitor/relea
 >   by the Beszel project.
 > - **Needs a Beszel hub**: the app monitors nothing by itself. It only shows what your own running
 >   hub collects, and what works depends on that hub's version. Only the demo runs without one.
-> - **Latest hub version tested: Beszel 0.21.2**. Newer versions may work but have not been tested.
+> - **Latest hub version tested: Beszel 0.22.0**. Newer versions may work but have not been tested.
 
 ## Features
 
@@ -68,7 +68,7 @@ with the hub's email and password, over HTTPS or plain HTTP on a LAN.
 
 - Recent Android Studio (AGP 9.5, Kotlin 2.4)
 - JDK 17+ (the JBR bundled with Android Studio works)
-- A Beszel hub to sign in to (latest version tested: 0.21.2), or the built-in demo
+- A Beszel hub to sign in to (latest version tested: 0.22.0), or the built-in demo
 
 ## Build
 
