@@ -16,6 +16,7 @@ import app.matthieu.beszelservermonitor.MainActivity
 import app.matthieu.beszelservermonitor.R
 import app.matthieu.beszelservermonitor.data.local.NotificationSettings
 import app.matthieu.beszelservermonitor.data.model.AlertSpec
+import app.matthieu.beszelservermonitor.ui.Format
 import app.matthieu.beszelservermonitor.ui.alertLabel
 import app.matthieu.beszelservermonitor.ui.alertUnit
 import java.util.Locale
@@ -48,7 +49,7 @@ class Notifier(private val context: Context) {
         events.filter { event ->
             when (event) {
                 is MonitorEvent.SystemDown -> settings.systemDown
-                is MonitorEvent.AlertTriggered -> settings.alerts
+                is MonitorEvent.AlertTriggered, is MonitorEvent.SystemRebooted -> settings.alerts
                 is MonitorEvent.SystemUp -> settings.resolved && settings.systemDown
                 is MonitorEvent.AlertResolved -> settings.resolved && settings.alerts
             }
@@ -86,12 +87,15 @@ class Notifier(private val context: Context) {
                     }
                 }
             }
+            is MonitorEvent.SystemRebooted ->
+                context.getString(R.string.notif_reboot_title, event.systemName) to
+                    context.getString(R.string.notif_reboot_text, Format.parseDate(event.created)?.let(Format::dateTime) ?: event.created)
             is MonitorEvent.AlertResolved ->
                 context.getString(R.string.notif_resolved_title, event.systemName, label(event.alert.name)) to
                     context.getString(R.string.notif_resolved_text)
         }
         val channel = when (event) {
-            is MonitorEvent.SystemDown, is MonitorEvent.AlertTriggered -> CHANNEL_ALERTS
+            is MonitorEvent.SystemDown, is MonitorEvent.AlertTriggered, is MonitorEvent.SystemRebooted -> CHANNEL_ALERTS
             else -> CHANNEL_RECOVERY
         }
         post(event.key, channel, title, text, event.systemId)

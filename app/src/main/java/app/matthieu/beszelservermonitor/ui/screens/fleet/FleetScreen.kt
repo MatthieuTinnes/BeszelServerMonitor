@@ -68,6 +68,7 @@ import app.matthieu.beszelservermonitor.data.ChartRange
 import app.matthieu.beszelservermonitor.data.model.AlertRecord
 import app.matthieu.beszelservermonitor.data.model.ContainerHealth
 import app.matthieu.beszelservermonitor.data.model.ContainerRecord
+import app.matthieu.beszelservermonitor.data.model.SystemInfo
 import app.matthieu.beszelservermonitor.data.model.SystemRecord
 import app.matthieu.beszelservermonitor.data.model.SystemStatus
 import app.matthieu.beszelservermonitor.ui.FloatingNavClearance
@@ -218,15 +219,20 @@ fun FleetScreen(onSystem: (String) -> Unit, onAlerts: () -> Unit, onContainers: 
 
     var text by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(FleetFilter.ALL) }
+    var pickedTags by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var picker by rememberSaveable { mutableStateOf(false) }
-    val query = FleetQuery(text, filter, prefs.sort, prefs.descending)
+    val tags = FleetTag.of(state.systems)
+    // A picked tag that no system has any more stops filtering: its chip is gone.
+    val activeTags = tags.map { it.key }.filter { it in pickedTags }.toSet()
+    val query = FleetQuery(text, filter, prefs.sort, prefs.descending, activeTags)
     val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
     val maxColumns = maxFleetColumns(windowWidth)
 
     // The fleet is the start screen: back first clears the search and filter, then leaves the app.
-    BackHandler(enabled = text.isNotEmpty() || filter != FleetFilter.ALL) {
+    BackHandler(enabled = text.isNotEmpty() || query.isFiltered) {
         text = ""
         filter = FleetFilter.ALL
+        pickedTags = emptyList()
     }
 
     val now by produceState(Instant.now()) {
@@ -274,6 +280,9 @@ fun FleetScreen(onSystem: (String) -> Unit, onAlerts: () -> Unit, onContainers: 
                             onColumns = { picker = true },
                         )
                     }
+                    if (tags.isNotEmpty()) item {
+                        TagChips(tags, activeTags) { key -> pickedTags = if (key in activeTags) pickedTags - key else pickedTags + key }
+                    }
                     val shown = query.apply(state.systems, state.alerts)
                     when {
                         shown.isEmpty() -> item { EmptyCard(stringResource(R.string.fleet_no_match), Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp)) }
@@ -283,6 +292,7 @@ fun FleetScreen(onSystem: (String) -> Unit, onAlerts: () -> Unit, onContainers: 
                                 state.alerts,
                                 prefs.columns.take(maxColumns),
                                 query,
+                                now,
                                 onSort = { key -> query.sortedBy(key).let { vm.savePrefs(prefs.copy(sort = it.sort, descending = it.descending)) } },
                                 onSystem = onSystem,
                                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
@@ -291,7 +301,7 @@ fun FleetScreen(onSystem: (String) -> Unit, onAlerts: () -> Unit, onContainers: 
                         else -> item { Tiles(state, shown, featured = query.isDefault, now, onSystem) }
                     }
                     // A search or a filter is about systems: the containers summary would only be in the way.
-                    if (text.isBlank() && filter == FleetFilter.ALL && state.containers.isNotEmpty()) item { ContainersCard(state.containers, onContainers) }
+                    if (!query.isFiltered && state.containers.isNotEmpty()) item { ContainersCard(state.containers, onContainers) }
                 }
             }
         }
@@ -346,6 +356,17 @@ private fun Controls(
             onSelect = onSort,
         )
         if (prefs.view == FleetView.LIST) IconChip(BentoIcons.Columns, stringResource(R.string.fleet_columns), onColumns)
+    }
+}
+
+/** Tags of the fleet (Beszel 0.22+); several can be on, and a system with any of them is shown. */
+@Composable
+private fun TagChips(tags: List<FleetTag>, selected: Set<String>, onToggle: (String) -> Unit) {
+    Row(
+        Modifier.padding(top = 8.dp).fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        tags.forEach { tag -> Chip("#${tag.name}", tag.key in selected, { onToggle(tag.key) }, count = tag.count) }
     }
 }
 
@@ -458,7 +479,7 @@ private fun FeaturedTile(system: SystemRecord, state: FleetState, modifier: Modi
         }
         Spacer(Modifier.weight(1f))
         BigValue(info.cpu)
-        MetaText(listOf(stringResource(R.string.metric_cpu), stringResource(R.string.fleet_disk, Format.pct(info.diskPct))), style = BentoType.small, color = colors.fg)
+        MetaText(listOf(stringResource(R.string.metric_cpu), fullerUsage(info)), style = BentoType.small, color = colors.fg)
     }
 }
 
@@ -475,6 +496,15 @@ private fun BigValue(pct: Double, size: Int = 40) {
     )
 }
 
+/** Next to the CPU, the fuller of memory and disk: the one that can explain the tile's colour. */
+@Composable
+private fun fullerUsage(info: SystemInfo): String =
+    if (info.diskPct > info.memPct) {
+        stringResource(R.string.fleet_disk, Format.pct(info.diskPct))
+    } else {
+        stringResource(R.string.fleet_ram, Format.pct(info.memPct))
+    }
+
 @Composable
 private fun SystemTile(system: SystemRecord, alerts: List<AlertRecord>, now: Instant, modifier: Modifier, onClick: () -> Unit) {
     val bento = LocalBento.current
@@ -485,14 +515,7 @@ private fun SystemTile(system: SystemRecord, alerts: List<AlertRecord>, now: Ins
         SystemStatus.DOWN -> Format.since(Format.parseDate(system.updated), now) to listOf(stringResource(R.string.status_down))
         SystemStatus.PAUSED -> "—" to listOf(stringResource(R.string.status_paused))
         SystemStatus.PENDING -> "…" to listOf(stringResource(R.string.status_pending))
-        SystemStatus.UP -> {
-            val second = if (info.diskPct > info.memPct) {
-                stringResource(R.string.fleet_disk, Format.pct(info.diskPct))
-            } else {
-                stringResource(R.string.fleet_ram, Format.pct(info.memPct))
-            }
-            Format.pct(info.cpu) to listOf(stringResource(R.string.metric_cpu), second)
-        }
+        SystemStatus.UP -> Format.pct(info.cpu) to listOf(stringResource(R.string.metric_cpu), fullerUsage(info))
     }
     BentoCard(
         modifier.fillMaxWidth().fillMaxHeight(),

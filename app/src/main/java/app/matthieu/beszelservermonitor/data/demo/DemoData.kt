@@ -17,8 +17,8 @@ import kotlin.math.roundToLong
 import kotlin.math.sin
 
 /**
- * The made-up homelab served by [DemoHub]: nine systems, one offline and one paused, with their
- * containers, services, disks and alert rules, in the JSON of a Beszel 0.21 hub.
+ * The made-up homelab served by [DemoHub]: ten systems, one offline and one paused, with their
+ * containers, Proxmox guests, services, disks and alert rules, in the JSON of a Beszel 0.22 hub.
  */
 internal object DemoData {
 
@@ -38,11 +38,14 @@ internal object DemoData {
         val temp: Double = 0.0,
         val gpu: Double = 0.0,
         val bandwidth: Long = 0,
-        val agent: String = "0.21.2",
+        val agent: String = "0.22.0",
         val services: Int = 0,
         val failedServices: Int = 0,
-        /** Minutes since the agent last reported: how long an offline system has been down. */
+        /** Minutes since the agent last reported: how long an offline or paused system has been silent. */
         val silentMin: Long = 0,
+        val tags: List<String> = emptyList(),
+        /** Percent in use, or null without swap. */
+        val swap: Double? = null,
     ) {
         /** The record as the hub lists it. With a [tick], the busy values drift from one tick to the next. */
         fun json(tick: Int?) = buildJsonObject {
@@ -56,8 +59,10 @@ internal object DemoData {
             put("host", host)
             put("port", "45876")
             put("updated", pbDate(Instant.now().minus(silentMin, ChronoUnit.MINUTES)))
+            putJsonArray("tags") { tags.forEach { add(it) } }
             putJsonObject("info") {
                 if (status == "pending") return@putJsonObject
+                put("ls", Instant.now().epochSecond - silentMin * 60)
                 put("h", name)
                 put("k", "6.8.0-49-generic")
                 put("c", cores)
@@ -68,6 +73,16 @@ internal object DemoData {
                 put("mp", mem)
                 put("dp", disk)
                 put("bb", bandwidth)
+                put("bs", bandwidth / 4)
+                put("br", bandwidth - bandwidth / 4)
+                if (swap != null) put("sp", swap)
+                val guests = GUESTS.filter { it.system == id }
+                if (guests.isNotEmpty()) {
+                    put("pvc", true)
+                    putJsonArray("pve") { add(guests.size); add(guests.count { it.running }) }
+                }
+                val containers = CONTAINERS.filter { it.system == id }
+                if (containers.isNotEmpty()) putJsonArray("cn") { add(containers.count { it.running }); add(containers.count { it.problem }) }
                 put("v", agent)
                 if (gpu > 0) put("g", gpu)
                 if (temp > 0) put("dt", temp)
@@ -105,7 +120,14 @@ internal object DemoData {
         val health: Int = 2,
         val ports: String = "",
         val updatable: Boolean = false,
+        /** Compose project or Swarm stack. */
+        val stack: String = "",
     ) {
+        /** Usual [read, write] bytes per second. */
+        val disk: Pair<Long, Long> get() = (cpu * 22_000).roundToLong() to (memory * 90).roundToLong()
+        val running: Boolean get() = status.startsWith("Up")
+        val problem: Boolean get() = health == 3
+
         fun json(tick: Int?) = buildJsonObject {
             val w = if (tick != null) wave(tick, id.hashCode() % 97) else 0.0
             val cpu = if (w == 0.0) cpu else round2(max(0.05, cpu * (1 + 0.3 * w)))
@@ -122,6 +144,58 @@ internal object DemoData {
             put("ports", ports)
             put("updated", System.currentTimeMillis())
             put("updatable", updatable)
+            put("stack", stack)
+            put("diskIo", true)
+            put("diskRead", (disk.first * (1 + 0.4 * w)).roundToLong())
+            put("diskWrite", (disk.second * (1 - 0.4 * w)).roundToLong())
+        }
+    }
+
+    class DemoGuest(
+        val vmid: Int,
+        val name: String,
+        /** "qemu" or "lxc" */
+        val type: String,
+        /** Percent of the host's CPU. */
+        val cpu: Double,
+        val vcpus: Int,
+        val memMb: Double,
+        val memMaxGb: Int,
+        val diskGb: Int,
+        val diskMaxGb: Int,
+        /** Bytes per second. */
+        val net: Long = 0,
+        val io: Long = 0,
+        val uptimeDays: Int = 0,
+        val status: String = "running",
+        val tags: String = "",
+        val ha: String = "",
+        val system: String = "pve",
+    ) {
+        val running: Boolean get() = status == "running"
+
+        fun json(tick: Int?) = buildJsonObject {
+            val w = if (tick != null && running) wave(tick, vmid) else 0.0
+            put("id", "$system-$vmid")
+            put("system", system)
+            put("vmid", vmid)
+            put("name", name)
+            put("type", type)
+            put("status", status)
+            put("cpu", round2(cpu * (1 + 0.3 * w)))
+            put("maxcpu", vcpus)
+            put("mem", (memMb * MIB).roundToLong())
+            put("maxmem", memMaxGb * GIB)
+            put("disk", diskGb * GIB)
+            put("maxdisk", diskMaxGb * GIB)
+            put("netSent", (net * 0.3 * (1 + 0.4 * w)).roundToLong())
+            put("netRecv", (net * 0.7 * (1 + 0.4 * w)).roundToLong())
+            put("diskRead", (io * 0.6 * (1 + 0.4 * w)).roundToLong())
+            put("diskWrite", (io * 0.4 * (1 - 0.4 * w)).roundToLong())
+            put("uptime", uptimeDays * 86_400L)
+            put("tags", tags)
+            put("hastate", ha)
+            put("updated", System.currentTimeMillis())
         }
     }
 
@@ -213,6 +287,8 @@ internal object DemoData {
 
     const val MIB = 1_048_576L
     const val GIB = 1_073_741_824L
+    /** Inodes of a root file system. */
+    const val INODES = 122_101_760L
     val PB_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC)
     val LOG_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneOffset.UTC)
 
@@ -229,62 +305,84 @@ internal object DemoData {
         DemoSystem(
             "nas", "nas", "up", "10.0.0.2", cpu = 23.4, mem = 58.0, disk = 71.0, os = "Debian GNU/Linux 12 (bookworm)",
             cpuModel = "AMD Ryzen 5 5600G", cores = 6, memGb = 32, uptimeDays = 41, temp = 46.0, bandwidth = 2_400_000,
-            services = 24, failedServices = 1,
+            services = 24, failedServices = 1, tags = listOf("homelab", "storage"), swap = 18.0,
         ),
         DemoSystem(
             "web", "web-01", "up", "10.0.0.3", cpu = 64.2, mem = 71.0, disk = 38.0, os = "Ubuntu 24.04.1 LTS",
             cpuModel = "Intel Xeon E-2236", cores = 6, memGb = 16, uptimeDays = 12, temp = 58.0, bandwidth = 8_900_000,
+            tags = listOf("prod"), swap = 31.0,
         ),
         DemoSystem(
             "db", "db-primary", "up", "10.0.0.4", cpu = 37.8, mem = 84.0, disk = 62.0, os = "Debian GNU/Linux 12 (bookworm)",
             cpuModel = "Intel Xeon Silver 4210R", cores = 10, memGb = 64, uptimeDays = 88, temp = 52.0, bandwidth = 3_100_000,
+            tags = listOf("prod"), swap = 82.0,
         ),
         DemoSystem(
             "gpu", "gpu-box", "up", "10.0.0.5", cpu = 31.0, mem = 47.0, disk = 55.0, os = "Ubuntu 24.04.1 LTS",
             cpuModel = "AMD Ryzen 9 7900", cores = 12, memGb = 64, uptimeDays = 3, temp = 67.0, gpu = 72.0, bandwidth = 650_000,
+            tags = listOf("homelab"), swap = 4.0,
         ),
         DemoSystem(
             "media", "media", "up", "10.0.0.6", cpu = 18.5, mem = 42.0, disk = 92.0, os = "Debian GNU/Linux 12 (bookworm)",
             cpuModel = "Intel Core i5-12400", cores = 6, memGb = 16, uptimeDays = 27, temp = 44.0, bandwidth = 12_300_000,
+            tags = listOf("homelab"), swap = 12.0,
         ),
         DemoSystem(
             "dns", "pi-hole", "up", "10.0.0.53", cpu = 3.1, mem = 24.0, disk = 18.0, os = "Raspbian GNU/Linux 12",
             cpuModel = "Cortex-A72", cores = 4, memGb = 4, uptimeDays = 133, temp = 49.0, bandwidth = 90_000,
+            tags = listOf("network"), swap = 22.0,
         ),
         DemoSystem(
             "router", "router", "up", "10.0.0.1", cpu = 7.6, mem = 31.0, disk = 12.0, os = "Alpine Linux v3.20",
             cpuModel = "Intel Celeron N5105", cores = 4, memGb = 8, uptimeDays = 61, temp = 41.0, bandwidth = 5_200_000,
+            tags = listOf("network"),
+        ),
+        DemoSystem(
+            "pve", "pve-01", "up", "10.0.0.7", cpu = 26.0, mem = 63.0, disk = 44.0, os = "Debian GNU/Linux 13 (trixie)",
+            cpuModel = "Intel Core i9-12900H", cores = 14, memGb = 64, uptimeDays = 54, temp = 55.0, bandwidth = 4_300_000,
+            tags = listOf("homelab"), swap = 9.0,
         ),
         DemoSystem(
             "backup", "backup-offsite", "down", "backup.example.net", cpu = 0.0, mem = 0.0, disk = 0.0,
             os = "Debian GNU/Linux 12 (bookworm)", cpuModel = "Intel Atom C3558", cores = 4, memGb = 8, uptimeDays = 0,
-            silentMin = 184,
+            silentMin = 184, tags = listOf("storage"),
         ),
         DemoSystem(
             "lab", "lab-k3s", "paused", "10.0.0.9", cpu = 0.0, mem = 0.0, disk = 0.0, os = "Ubuntu 24.04.1 LTS",
             cpuModel = "Intel Core i7-8700T", cores = 6, memGb = 32, uptimeDays = 0,
+            silentMin = 3_120, tags = listOf("homelab"),
         ),
     )
 
     val CONTAINERS = listOf(
-        DemoContainer("c01", "nas", "immich-server", "ghcr.io/immich-app/immich-server:v1.122.3", 6.4, 1_480.0, 0.42, ports = "2283"),
-        DemoContainer("c02", "nas", "immich-ml", "ghcr.io/immich-app/immich-machine-learning:v1.122.3", 12.8, 2_210.0, 0.03),
-        DemoContainer("c03", "nas", "nextcloud", "nextcloud:30-apache", 3.1, 912.0, 0.88, ports = "8080", updatable = true),
-        DemoContainer("c04", "nas", "postgres", "postgres:16-alpine", 2.2, 640.0, 0.12, ports = "5432"),
-        DemoContainer("c05", "nas", "redis", "redis:7.4-alpine", 0.6, 84.0, 0.05, health = 0),
+        DemoContainer("c01", "nas", "immich-server", "ghcr.io/immich-app/immich-server:v1.122.3", 6.4, 1_480.0, 0.42, ports = "2283", stack = "immich"),
+        DemoContainer("c02", "nas", "immich-ml", "ghcr.io/immich-app/immich-machine-learning:v1.122.3", 12.8, 2_210.0, 0.03, stack = "immich"),
+        DemoContainer("c03", "nas", "nextcloud", "nextcloud:30-apache", 3.1, 912.0, 0.88, ports = "8080", updatable = true, stack = "nextcloud"),
+        DemoContainer("c04", "nas", "postgres", "postgres:16-alpine", 2.2, 640.0, 0.12, ports = "5432", stack = "nextcloud"),
+        DemoContainer("c05", "nas", "redis", "redis:7.4-alpine", 0.6, 84.0, 0.05, health = 0, stack = "nextcloud"),
         DemoContainer("c06", "nas", "traefik", "traefik:v3.2", 0.9, 61.0, 1.36, ports = "80, 443"),
-        DemoContainer("c07", "nas", "grafana", "grafana/grafana:11.3.0", 0.7, 148.0, 0.02, ports = "3000"),
-        DemoContainer("c08", "nas", "prometheus", "prom/prometheus:v2.55.1", 1.8, 412.0, 0.09, ports = "9090"),
-        DemoContainer("c09", "media", "jellyfin", "jellyfin/jellyfin:10.10.3", 14.2, 1_720.0, 9.80, ports = "8096", updatable = true),
-        DemoContainer("c10", "media", "sonarr", "linuxserver/sonarr:4.0.11", 1.2, 286.0, 0.21, ports = "8989"),
-        DemoContainer("c11", "media", "qbittorrent", "linuxserver/qbittorrent:5.0.2", 4.6, 356.0, 3.40, status = "Up 2 hours", health = 1),
-        DemoContainer("c12", "web", "nginx", "nginx:1.27-alpine", 8.9, 96.0, 4.12, ports = "80, 443"),
-        DemoContainer("c13", "web", "app", "registry.example.net/shop/app:2.14.0", 41.3, 1_260.0, 2.05, ports = "3000"),
-        DemoContainer("c14", "web", "worker", "registry.example.net/shop/worker:2.14.0", 9.7, 540.0, 0.18, health = 3),
-        DemoContainer("c15", "db", "postgres-main", "postgres:16", 31.5, 18_400.0, 2.60, ports = "5432"),
-        DemoContainer("c16", "db", "pgbouncer", "edoburu/pgbouncer:1.23.1", 1.1, 22.0, 1.94, ports = "6432"),
+        DemoContainer("c07", "nas", "grafana", "grafana/grafana:11.3.0", 0.7, 148.0, 0.02, ports = "3000", stack = "monitoring"),
+        DemoContainer("c08", "nas", "prometheus", "prom/prometheus:v2.55.1", 1.8, 412.0, 0.09, ports = "9090", stack = "monitoring"),
+        DemoContainer("c09", "media", "jellyfin", "jellyfin/jellyfin:10.10.3", 14.2, 1_720.0, 9.80, ports = "8096", updatable = true, stack = "media"),
+        DemoContainer("c10", "media", "sonarr", "linuxserver/sonarr:4.0.11", 1.2, 286.0, 0.21, ports = "8989", stack = "media"),
+        DemoContainer("c11", "media", "qbittorrent", "linuxserver/qbittorrent:5.0.2", 4.6, 356.0, 3.40, status = "Up 2 hours", health = 1, stack = "media"),
+        DemoContainer("c12", "web", "nginx", "nginx:1.27-alpine", 8.9, 96.0, 4.12, ports = "80, 443", stack = "shop"),
+        DemoContainer("c13", "web", "app", "registry.example.net/shop/app:2.14.0", 41.3, 1_260.0, 2.05, ports = "3000", stack = "shop"),
+        DemoContainer("c14", "web", "worker", "registry.example.net/shop/worker:2.14.0", 9.7, 540.0, 0.18, health = 3, stack = "shop"),
+        DemoContainer("c15", "db", "postgres-main", "postgres:16", 31.5, 18_400.0, 2.60, ports = "5432", stack = "shop"),
+        DemoContainer("c16", "db", "pgbouncer", "edoburu/pgbouncer:1.23.1", 1.1, 22.0, 1.94, ports = "6432", stack = "shop"),
         DemoContainer("c17", "dns", "pihole", "pihole/pihole:2024.07.0", 1.4, 118.0, 0.07, ports = "53, 80"),
         DemoContainer("c18", "gpu", "ollama", "ollama/ollama:0.4.7", 22.6, 6_850.0, 0.31, ports = "11434"),
+    )
+
+    val GUESTS = listOf(
+        DemoGuest(101, "docker-host", "qemu", 9.4, 6, 11_800.0, 16, 0, 200, net = 1_900_000, io = 2_600_000, uptimeDays = 54, tags = "docker;prod", ha = "started"),
+        DemoGuest(102, "home-assistant", "qemu", 2.1, 2, 2_950.0, 4, 0, 32, net = 140_000, io = 210_000, uptimeDays = 54, tags = "prod", ha = "started"),
+        DemoGuest(103, "windows-11", "qemu", 0.0, 8, 0.0, 16, 0, 256, status = "stopped", tags = "desktop"),
+        DemoGuest(104, "k3s-lab", "qemu", 0.0, 4, 0.0, 8, 0, 64, status = "paused", tags = "lab"),
+        DemoGuest(110, "adguard", "lxc", 0.3, 1, 96.0, 1, 1, 4, net = 60_000, io = 12_000, uptimeDays = 54, tags = "network"),
+        DemoGuest(111, "paperless", "lxc", 1.6, 2, 1_780.0, 2, 14, 32, net = 35_000, io = 480_000, uptimeDays = 9),
+        DemoGuest(112, "unifi", "lxc", 1.1, 2, 1_240.0, 3, 6, 16, net = 90_000, io = 150_000, uptimeDays = 21, tags = "network"),
     )
 
     val SERVICES = listOf(
@@ -337,6 +435,7 @@ internal object DemoData {
             rule("a6", "web", "CPU", 85.0, 5),
             rule("a7", "gpu", "GPU", 95.0, 10),
             rule("a8", "router", "Bandwidth", 100.0, 5),
+            rule("a9", "gpu", "Reboot", 0.0, 0),
         )
     }
 
@@ -353,6 +452,8 @@ internal object DemoData {
             entry("h4", "a6", "web", "CPU", 91.2, agoMin = 312, lastedMin = 18),
             entry("h5", "a7", "gpu", "GPU", 97.0, agoMin = 1_440, lastedMin = 42),
             entry("h6", "a5", "nas", "Temperature", 73.5, agoMin = 2_950, lastedMin = 9),
+            // As the hub records it: already resolved. It matches the uptime of the system.
+            entry("h7", "a9", "gpu", "Reboot", 0.0, agoMin = 4_542, lastedMin = 0),
         ).sortedByDescending { it.created }
     }
 
@@ -400,14 +501,30 @@ internal object DemoData {
                         add((memTotal * memPct / 100).roundToLong())
                         add(memTotal / 6)
                     }
-                    putJsonArray("swap") { add(4 * GIB); add((0.6 * GIB * (1.2 + w)).roundToLong()) }
+                    if (sys.swap != null) {
+                        putJsonArray("swap") { add(4 * GIB); add((4 * GIB * sys.swap / 100 * (1 + 0.15 * w)).roundToLong()) }
+                        putJsonArray("swio") { add(rate((sys.swap * 900).roundToLong(), w)); add(rate((sys.swap * 1_600).roundToLong(), -w)) }
+                    }
                     put("d", 1_800.0)
                     put("du", round1(1_800 * sys.disk / 100))
                     put("dp", sys.disk)
+                    put("it", INODES)
+                    put("iu", (INODES * sys.disk * 0.45 / 100).roundToLong())
                     putJsonArray("dio") { add(rate(4_000_000, w)); add(rate(1_600_000, -w)) }
                     putJsonArray("diom") { add(rate(12_000_000, w)); add(rate(5_200_000, -w)) }
                     putJsonArray("b") { add(rate(bw / 3, -w)); add(rate(bw, w)) }
                     putJsonArray("bm") { add(rate(bw, -w)); add(rate(bw * 3, w)) }
+                    // A clean link most of the time, with a few discards on the busiest ones.
+                    putJsonObject("nie") {
+                        putJsonArray("eth0") { add(0); add(if (i % 23 == 5) 2 else 0); add(0); add(if (bw > 5_000_000 && i % 9 == 4) 5 + i % 4 else 0) }
+                    }
+                    val established = (18 + bw / 60_000) * (1 + 0.2 * w)
+                    val timeWait = (6 + bw / 150_000) * (1 - 0.5 * w)
+                    putJsonArray("tcp") {
+                        add(established.roundToLong())
+                        add(timeWait.roundToLong())
+                        add((established + timeWait).roundToLong() + 14)
+                    }
                     putJsonArray("la") { add(round1(cpu / 22)); add(round1(sys.cpu / 26)); add(round1(sys.cpu / 30)) }
                     if (sys.temp > 0) {
                         putJsonObject("t") {
@@ -431,10 +548,12 @@ internal object DemoData {
                         putJsonObject("efs") {
                             putJsonObject("/mnt/tank") {
                                 put("d", 14_900.0); put("du", 10_430.0)
+                                put("it", 4 * INODES); put("iu", (0.42 * 4 * INODES).roundToLong())
                                 put("rb", rate(9_000_000, w)); put("wb", rate(2_000_000, -w))
                             }
                             putJsonObject("/mnt/backup") {
                                 put("d", 7_450.0); put("du", 4_980.0)
+                                put("it", 2 * INODES); put("iu", (0.07 * 2 * INODES).roundToLong())
                                 put("rb", rate(300_000, w)); put("wb", rate(1_200_000, w))
                             }
                         }
@@ -459,6 +578,32 @@ internal object DemoData {
                                 put("c", round2(max(0.05, c.cpu * (1 + 0.5 * w))))
                                 put("m", round1(c.memory * (1 + 0.08 * w)))
                                 putJsonArray("b") { add(rate((c.net * 300_000).roundToLong(), w)); add(rate((c.net * 700_000).roundToLong(), -w)) }
+                                putJsonArray("d") { add(rate(c.disk.first, w)); add(rate(c.disk.second, -w)) }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun guestStats(systemId: String, type: String, live: Boolean): List<JsonElement> {
+        val guests = GUESTS.filter { it.system == systemId && it.running }
+        if (guests.isEmpty()) return emptyList()
+        return points(type, live).map { (time, i) ->
+            buildJsonObject {
+                put("created", pbDate(time))
+                putJsonArray("stats") {
+                    guests.forEach { g ->
+                        val w = wave(i, g.vmid)
+                        add(
+                            buildJsonObject {
+                                put("i", g.vmid)
+                                put("n", g.name)
+                                put("c", round2(max(0.05, g.cpu * (1 + 0.5 * w))))
+                                put("m", round1(g.memMb * (1 + 0.06 * w)))
+                                putJsonArray("b") { add(rate((g.net * 0.24).roundToLong(), w)); add(rate((g.net * 0.56).roundToLong(), w)) }
+                                putJsonArray("d") { add(rate((g.io * 0.48).roundToLong(), -w)); add(rate((g.io * 0.32).roundToLong(), w)) }
                             },
                         )
                     }

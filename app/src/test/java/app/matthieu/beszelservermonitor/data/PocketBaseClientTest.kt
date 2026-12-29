@@ -82,6 +82,24 @@ class PocketBaseClientTest {
     }
 
     @Test
+    fun collectionMissingOnOlderHubsReadsAsEmptyOnlyWhenOptional() = runTest {
+        val missing = """{"message":"Missing collection context."}"""
+        server.enqueue(MockResponse().setResponseCode(404).setBody(missing))
+        assertTrue(pb.fullList("pve_guests", SystemRecord.serializer(), optional = true).isEmpty())
+        // Any other failure still shows.
+        server.enqueue(MockResponse().setResponseCode(500).setBody(missing))
+        server.enqueue(MockResponse().setResponseCode(404).setBody(missing))
+        listOf(true to 500, false to 404).forEach { (optional, status) ->
+            try {
+                pb.fullList("pve_guests", SystemRecord.serializer(), optional = optional)
+                fail("expected HubException")
+            } catch (e: HubException) {
+                assertEquals(status, e.status)
+            }
+        }
+    }
+
+    @Test
     fun unauthorizedResponseRaisesAndSignals() = runTest {
         pb.token = "expired"
         server.enqueue(MockResponse().setResponseCode(401).setBody("""{"message":"The request requires valid record authorization token."}"""))

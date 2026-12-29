@@ -7,6 +7,7 @@ import app.matthieu.beszelservermonitor.data.local.Session
 import app.matthieu.beszelservermonitor.data.local.SessionStore
 import app.matthieu.beszelservermonitor.data.model.AlertHistoryRecord
 import app.matthieu.beszelservermonitor.data.model.AlertRecord
+import app.matthieu.beszelservermonitor.data.model.AlertSpec
 import app.matthieu.beszelservermonitor.data.model.AuthResponse
 import app.matthieu.beszelservermonitor.data.model.ContainerInfoResponse
 import app.matthieu.beszelservermonitor.data.model.ContainerRecord
@@ -14,6 +15,8 @@ import app.matthieu.beszelservermonitor.data.model.ContainerStatsRecord
 import app.matthieu.beszelservermonitor.data.model.HubInfo
 import app.matthieu.beszelservermonitor.data.model.HubVersion
 import app.matthieu.beszelservermonitor.data.model.LogsResponse
+import app.matthieu.beszelservermonitor.data.model.PveGuestRecord
+import app.matthieu.beszelservermonitor.data.model.PveStatsRecord
 import app.matthieu.beszelservermonitor.data.model.RealtimeEvent
 import app.matthieu.beszelservermonitor.data.model.SmartAttribute
 import app.matthieu.beszelservermonitor.data.model.SmartAttributes
@@ -208,7 +211,7 @@ class BeszelRepository(
     suspend fun hubInfo(): HubInfo = pb.get("api/beszel/info", HubInfo.serializer())
 
     suspend fun systems(): List<SystemRecord> =
-        pb.fullList("systems", SystemRecord.serializer(), sort = "+name", fields = "id,name,status,host,port,info,updated")
+        pb.fullList("systems", SystemRecord.serializer(), sort = "+name", fields = "id,name,status,host,port,info,updated,tags")
 
     suspend fun system(id: String): SystemRecord =
         pb.get("api/collections/systems/records/$id", SystemRecord.serializer())
@@ -237,6 +240,24 @@ class BeszelRepository(
         ContainerRecord.serializer(),
         filter = systemId?.let { "system=${quote(it)}" },
         sort = "-memory",
+    )
+
+    /** Proxmox VE guests of a system; empty on hubs before 0.22. */
+    suspend fun pveGuests(systemId: String): List<PveGuestRecord> = pb.fullList(
+        "pve_guests",
+        PveGuestRecord.serializer(),
+        filter = "system=${quote(systemId)}",
+        sort = "vmid",
+        optional = true,
+    )
+
+    suspend fun pveStats(systemId: String, range: ChartRange): List<PveStatsRecord> = pb.fullList(
+        "pve_stats",
+        PveStatsRecord.serializer(),
+        filter = "system=${quote(systemId)} && type=${quote(range.type)} && created > ${quote(since(range))}",
+        sort = "created",
+        fields = "created,stats",
+        optional = true,
     )
 
     suspend fun systemdServices(systemId: String): List<SystemdServiceRecord> = pb.fullList(
@@ -309,6 +330,15 @@ class BeszelRepository(
 
     suspend fun alertHistory(limit: Int = 100): List<AlertHistoryRecord> =
         pb.list("alerts_history", AlertHistoryRecord.serializer(), perPage = limit, sort = "-created").items
+
+    /** The latest restarts of the systems with a "Reboot" rule (Beszel 0.22+), newest first. */
+    suspend fun rebootHistory(limit: Int = 50): List<AlertHistoryRecord> = pb.list(
+        "alerts_history",
+        AlertHistoryRecord.serializer(),
+        perPage = limit,
+        filter = "name=${quote(AlertSpec.REBOOT)}",
+        sort = "-created",
+    ).items
 
     suspend fun containerLogs(systemId: String, containerId: String): String =
         pb.get("api/beszel/containers/logs", LogsResponse.serializer(), mapOf("system" to systemId, "container" to containerId)).logs

@@ -68,13 +68,13 @@ private fun seriesPalette(): List<Color> = if (LocalBento.current.isDark) DarkSe
  * share a hue: memory and swap, disks, I/O, containers.
  */
 fun metricSlot(kind: ChartKind): Int = when (kind) {
-    ChartKind.CPU, ChartKind.GPU -> 0 // blue
-    ChartKind.DISK_IO, ChartKind.EXTRA_DISK_IO, ChartKind.GPU_POWER -> 1 // orange
-    ChartKind.NETWORK -> 2 // teal
-    ChartKind.DISK, ChartKind.EXTRA_DISK -> 3 // amber
-    ChartKind.DOCKER_CPU, ChartKind.DOCKER_MEMORY, ChartKind.DOCKER_NETWORK -> 4 // pink
+    ChartKind.CPU, ChartKind.GPU, ChartKind.GUEST_CPU -> 0 // blue
+    ChartKind.DISK_IO, ChartKind.EXTRA_DISK_IO, ChartKind.SWAP_IO, ChartKind.GUEST_DISK_IO, ChartKind.GPU_POWER -> 1 // orange
+    ChartKind.NETWORK, ChartKind.NETWORK_ERRORS, ChartKind.TCP, ChartKind.GUEST_NETWORK -> 2 // teal
+    ChartKind.DISK, ChartKind.EXTRA_DISK, ChartKind.INODES, ChartKind.EXTRA_INODES -> 3 // amber
+    ChartKind.DOCKER_CPU, ChartKind.DOCKER_MEMORY, ChartKind.DOCKER_NETWORK, ChartKind.DOCKER_DISK_IO -> 4 // pink
     ChartKind.LOAD, ChartKind.BATTERY -> 5 // green
-    ChartKind.MEMORY, ChartKind.SWAP, ChartKind.GPU_VRAM -> 6 // violet
+    ChartKind.MEMORY, ChartKind.SWAP, ChartKind.GPU_VRAM, ChartKind.GUEST_MEMORY -> 6 // violet
     ChartKind.TEMPERATURE -> 7 // red
 }
 
@@ -101,22 +101,29 @@ private fun shownLines(chart: ChartData, picks: Map<String, Int>?): List<ShownLi
 @Composable
 fun chartTitle(chart: ChartData): String = when (chart.kind) {
     ChartKind.CPU -> stringResource(R.string.chart_cpu)
-    ChartKind.MEMORY -> stringResource(R.string.chart_memory)
+    ChartKind.MEMORY, ChartKind.GUEST_MEMORY -> stringResource(R.string.chart_memory)
     ChartKind.SWAP -> stringResource(R.string.chart_swap)
+    ChartKind.SWAP_IO -> stringResource(R.string.chart_swap_io)
     ChartKind.DISK -> stringResource(R.string.chart_disk)
-    ChartKind.DISK_IO -> stringResource(R.string.chart_disk_io)
-    ChartKind.NETWORK -> stringResource(R.string.chart_network)
+    ChartKind.INODES -> stringResource(R.string.chart_inodes)
+    ChartKind.DISK_IO, ChartKind.GUEST_DISK_IO -> stringResource(R.string.chart_disk_io)
+    ChartKind.NETWORK, ChartKind.GUEST_NETWORK -> stringResource(R.string.chart_network)
+    ChartKind.NETWORK_ERRORS -> stringResource(R.string.chart_network_errors)
+    ChartKind.TCP -> stringResource(R.string.chart_tcp)
     ChartKind.DOCKER_CPU -> stringResource(R.string.chart_docker_cpu)
     ChartKind.DOCKER_MEMORY -> stringResource(R.string.chart_docker_memory)
     ChartKind.DOCKER_NETWORK -> stringResource(R.string.chart_docker_network)
+    ChartKind.DOCKER_DISK_IO -> stringResource(R.string.chart_docker_disk_io)
     ChartKind.LOAD -> stringResource(R.string.chart_load)
     ChartKind.TEMPERATURE -> stringResource(R.string.chart_temperature)
     ChartKind.GPU -> stringResource(R.string.chart_gpu)
     ChartKind.GPU_POWER -> stringResource(R.string.chart_gpu_power)
     ChartKind.GPU_VRAM -> stringResource(R.string.chart_gpu_vram, chart.name)
     ChartKind.EXTRA_DISK -> stringResource(R.string.chart_extra_disks)
+    ChartKind.EXTRA_INODES -> stringResource(R.string.chart_extra_inodes)
     ChartKind.EXTRA_DISK_IO -> stringResource(R.string.chart_extra_disk_io, chart.name)
     ChartKind.BATTERY -> stringResource(R.string.chart_battery)
+    ChartKind.GUEST_CPU -> stringResource(R.string.chart_guest_cpu)
 }
 
 @Composable

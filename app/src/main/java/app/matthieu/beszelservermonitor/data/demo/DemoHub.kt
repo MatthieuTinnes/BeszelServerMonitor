@@ -17,7 +17,7 @@ import okhttp3.HttpUrl
 import java.time.Instant
 
 /**
- * A Beszel 0.21 hub that runs inside the app, behind the login screen's "Try the demo" button:
+ * A Beszel 0.22 hub that runs inside the app, behind the login screen's "Try the demo" button:
  * it lets anyone, store reviewers included, use every screen without a server.
  *
  * It answers the requests [DemoInterceptor] catches, so the rest of the app talks to it as to
@@ -107,10 +107,12 @@ class DemoHub(private val live: Boolean = true) {
             "system_stats" -> system?.let { DemoData.stats(it, type, live) }.orEmpty()
             "container_stats" -> system?.let { DemoData.containerStats(it, type, live) }.orEmpty()
             "containers" -> DemoData.CONTAINERS.filter { system == null || it.system == system }.sortedByDescending { it.memory }.map { it.json(tick()) }
+            "pve_guests" -> DemoData.GUESTS.filter { it.system == system }.map { it.json(tick()) }
+            "pve_stats" -> system?.let { DemoData.guestStats(it, type, live) }.orEmpty()
             "systemd_services" -> DemoData.SERVICES.filter { it.system == system }.map { it.json() }
             "smart_devices" -> DemoData.SMART.filter { it.system == system }.map { it.summary() }
             "alerts" -> alerts.map { it.json() }
-            "alerts_history" -> history.map { it.json() }
+            "alerts_history" -> NAME_FILTER.find(filter)?.groupValues?.get(1).let { name -> history.filter { name == null || it.name == name } }.map { it.json() }
             else -> emptyList()
         }
         return json(
@@ -174,8 +176,9 @@ class DemoHub(private val live: Boolean = true) {
         const val EMAIL = "demo@demo.invalid"
         const val PASSWORD = "beszel-demo"
 
-        private const val VERSION = "0.21.2"
+        private const val VERSION = "0.22.0"
         private val SYSTEM_FILTER = Regex("system='([^']*)'")
+        private val NAME_FILTER = Regex("name='([^']*)'")
         private val TYPE_FILTER = Regex("type='([^']*)'")
     }
 }

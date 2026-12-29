@@ -316,6 +316,8 @@ private fun HistoryCard(history: List<AlertHistoryRecord>, state: AlertsState) {
             if (i > 0) HorizontalDivider(color = bento.track, modifier = Modifier.padding(horizontal = 16.dp))
             val created = Format.parseDate(h.created)
             val resolved = Format.parseDate(h.resolved)
+            // A reboot is a moment, saved as already resolved: no end nor duration to show.
+            val moment = h.name == AlertSpec.REBOOT
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 StatusDot(if (resolved == null) bento.down else bento.ok)
                 Spacer(Modifier.width(10.dp))
@@ -327,13 +329,14 @@ private fun HistoryCard(history: List<AlertHistoryRecord>, state: AlertsState) {
                         maxLines = 1,
                     )
                     Text(
-                        listOfNotNull(created?.let { Format.dateTime(it) }, resolved?.let { "→ " + Format.time(it) }).joinToString(" "),
+                        listOfNotNull(created?.let { Format.dateTime(it) }, resolved?.takeUnless { moment }?.let { "→ " + Format.time(it) }).joinToString(" "),
                         style = BentoType.small,
                         color = bento.mute,
                     )
                 }
                 Text(
                     when {
+                        moment -> ""
                         created != null && resolved != null -> Format.duration(created, resolved)
                         resolved == null -> stringResource(R.string.alert_ongoing)
                         else -> ""

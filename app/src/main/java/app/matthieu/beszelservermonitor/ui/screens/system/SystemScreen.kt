@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -217,7 +218,7 @@ class SystemViewModel(private val repo: BeszelRepository, private val id: String
 }
 
 @Composable
-fun SystemScreen(systemId: String, onBack: () -> Unit, onDisks: (Int) -> Unit, onContainers: () -> Unit) {
+fun SystemScreen(systemId: String, onBack: () -> Unit, onDisks: (Int) -> Unit, onContainers: () -> Unit, onGuests: () -> Unit) {
     val vm = appViewModel { SystemViewModel(it.repository, systemId) }
     val state = vm.state
     val bento = LocalBento.current
@@ -248,12 +249,15 @@ fun SystemScreen(systemId: String, onBack: () -> Unit, onDisks: (Int) -> Unit, o
                 )
                 if (system != null && !state.loading) {
                     if (system.status != SystemStatus.UP) StatusBanner(system)
-                    Charts(
-                        state = state,
+                    ChartPanel(
                         chart = selected,
+                        loading = state.chartsLoading,
+                        picks = selected?.let { state.picks[it.key] },
+                        range = state.range,
                         onRange = vm::setRange,
-                        onPeaks = vm::setPeaks,
                         onOpen = { openChart = it },
+                        peaks = state.peaks,
+                        onPeaks = vm::setPeaks,
                         onDetails = selected?.let { detailsOf(it.kind, onDisks, onContainers) },
                     )
                 }
@@ -269,6 +273,7 @@ fun SystemScreen(systemId: String, onBack: () -> Unit, onDisks: (Int) -> Unit, o
                         system != null -> {
                             Tiles(state, selected?.key, { selectedKey = it }, onDisks)
                             if (state.containers.isNotEmpty()) DockerCard(state.containers, system.info.podman || state.details?.podman == true, onContainers)
+                            if (system.info.hasProxmox) ProxmoxCard(system.info.guests, onGuests)
                         }
                     }
                 }
@@ -328,21 +333,27 @@ private val PEAK_KINDS = setOf(ChartKind.CPU, ChartKind.DISK_IO, ChartKind.NETWO
 
 /** The screen that details what [kind] charts, if any: disks, sensors or containers. */
 private fun detailsOf(kind: ChartKind, onDisks: (Int) -> Unit, onContainers: () -> Unit): (() -> Unit)? = when (kind) {
-    ChartKind.DISK, ChartKind.DISK_IO, ChartKind.EXTRA_DISK, ChartKind.EXTRA_DISK_IO -> { { onDisks(0) } }
+    ChartKind.DISK, ChartKind.INODES, ChartKind.DISK_IO, ChartKind.EXTRA_DISK, ChartKind.EXTRA_INODES, ChartKind.EXTRA_DISK_IO -> { { onDisks(0) } }
     ChartKind.TEMPERATURE -> { { onDisks(2) } }
-    ChartKind.DOCKER_CPU, ChartKind.DOCKER_MEMORY, ChartKind.DOCKER_NETWORK -> onContainers
+    ChartKind.DOCKER_CPU, ChartKind.DOCKER_MEMORY, ChartKind.DOCKER_NETWORK, ChartKind.DOCKER_DISK_IO -> onContainers
     else -> null
 }
 
-/** The chart picked from the tiles, with the range picker; [onDetails] opens its own screen. */
+/**
+ * The chart picked on the screen, with the range picker. [onDetails] opens the chart's own screen;
+ * without [onPeaks] there is no "Max 1 min" switch.
+ */
 @Composable
-private fun Charts(
-    state: SystemState,
+internal fun ChartPanel(
     chart: ChartData?,
+    loading: Boolean,
+    picks: Map<String, Int>?,
+    range: ChartRange,
     onRange: (ChartRange) -> Unit,
-    onPeaks: (Boolean) -> Unit,
     onOpen: (String) -> Unit,
-    onDetails: (() -> Unit)?,
+    peaks: Boolean = false,
+    onPeaks: ((Boolean) -> Unit)? = null,
+    onDetails: (() -> Unit)? = null,
 ) {
     val bento = LocalBento.current
     Column(
@@ -356,19 +367,19 @@ private fun Charts(
     ) {
         Box(Modifier.fillMaxWidth().height(144.dp)) {
             when {
-                state.chartsLoading -> Loading(color = bento.chart.ink)
+                loading -> Loading(color = bento.chart.ink)
                 chart == null -> Text(
                     stringResource(R.string.chart_no_data),
                     style = BentoType.small,
                     color = bento.chart.mute,
                     modifier = Modifier.align(Alignment.Center),
                 )
-                else -> ChartPage(chart, state.picks[chart.key], chartHeight = 110.dp) { onOpen(chart.key) }
+                else -> ChartPage(chart, picks, chartHeight = 110.dp) { onOpen(chart.key) }
             }
         }
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth().padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            RangePicker(state, onRange, onPeaks, Modifier.weight(1f))
+            RangePicker(range, peaks, onRange, onPeaks, Modifier.weight(1f))
             if (onDetails != null) {
                 Text(
                     stringResource(R.string.chart_details),
@@ -387,7 +398,7 @@ private fun Charts(
 }
 
 @Composable
-private fun RangePicker(state: SystemState, onRange: (ChartRange) -> Unit, onPeaks: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+private fun RangePicker(current: ChartRange, peaks: Boolean, onRange: (ChartRange) -> Unit, onPeaks: ((Boolean) -> Unit)?, modifier: Modifier = Modifier) {
     val bento = LocalBento.current
     Row(
         modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 8.dp),
@@ -395,7 +406,7 @@ private fun RangePicker(state: SystemState, onRange: (ChartRange) -> Unit, onPea
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ChartRange.entries.forEach { range ->
-            val selected = range == state.range
+            val selected = range == current
             Box(
                 Modifier
                     .height(30.dp)
@@ -409,16 +420,16 @@ private fun RangePicker(state: SystemState, onRange: (ChartRange) -> Unit, onPea
                 Text(rangeLabel(range), style = BentoType.smallStrong, color = if (selected) bento.chart.ink else bento.chart.mute)
             }
         }
-        if (state.range != ChartRange.H1) {
+        if (onPeaks != null && current != ChartRange.H1) {
             Spacer(Modifier.width(8.dp))
             val description = stringResource(R.string.chart_peaks_a11y)
             Box(
                 Modifier
                     .height(30.dp)
                     .clip(RoundedCornerShape(9.dp))
-                    .border(1.dp, if (state.peaks) bento.accent else bento.chart.chip, RoundedCornerShape(9.dp))
-                    .background(if (state.peaks) bento.accent else Color.Transparent)
-                    .toggleable(value = state.peaks, role = Role.Switch, onValueChange = onPeaks)
+                    .border(1.dp, if (peaks) bento.accent else bento.chart.chip, RoundedCornerShape(9.dp))
+                    .background(if (peaks) bento.accent else Color.Transparent)
+                    .toggleable(value = peaks, role = Role.Switch, onValueChange = onPeaks)
                     .semantics { contentDescription = description }
                     .padding(horizontal = 10.dp),
                 contentAlignment = Alignment.Center,
@@ -426,7 +437,7 @@ private fun RangePicker(state: SystemState, onRange: (ChartRange) -> Unit, onPea
                 Text(
                     stringResource(R.string.chart_peaks),
                     style = BentoType.smallStrong,
-                    color = if (state.peaks) bento.onAccent else bento.chart.mute,
+                    color = if (peaks) bento.onAccent else bento.chart.mute,
                     maxLines = 1,
                 )
             }
@@ -549,8 +560,8 @@ private fun Tiles(state: SystemState, selectedKey: String?, onSelect: (String) -
             add(Tile(stringResource(R.string.tile_battery), "$battery %", emptyList(), pctTile(100.0 - battery, bento, alerted("Battery")), chartKey = "battery"))
         }
     }
-    // Every chart stays reachable: those without a tile of their own (swap, I/O, containers,
-    // other disks, GPU power and VRAM) get one with their latest value.
+    // Every chart stays reachable: those without a tile of their own (swap, I/O, inodes, TCP,
+    // containers, other disks, GPU power and VRAM) get one with their latest value.
     val covered = main.mapNotNull { it.chartKey }.toSet()
     val extra = state.charts.filter { it.key !in covered }.map { chart ->
         Tile(chartTitle(chart), chart.headline(), emptyList(), neutral, chartKey = chart.key)
@@ -669,6 +680,26 @@ private fun DockerCard(containers: List<ContainerRecord>, podman: Boolean, onCli
                 Spacer(Modifier.width(10.dp))
                 Text(Format.megabytes(c.memory), style = BentoType.small, color = bento.mute, modifier = Modifier.width(60.dp), maxLines = 1)
             }
+        }
+    }
+}
+
+/** Way to the guests of a Proxmox VE node; [guests] is [total, running], empty when unknown. */
+@Composable
+private fun ProxmoxCard(guests: List<Int>, onClick: () -> Unit) {
+    val bento = LocalBento.current
+    BentoCard(
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp).fillMaxWidth(),
+        radius = 22.dp,
+        padding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        onClick = onClick,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.guests_title), style = BentoType.title(14.sp), color = bento.ink)
+                if (guests.size >= 2) Text(stringResource(R.string.guests_running, guests[1], guests[0]), style = BentoType.small, color = bento.mute)
+            }
+            Icon(BentoIcons.Chevron, contentDescription = null, tint = bento.mute, modifier = Modifier.size(18.dp))
         }
     }
 }

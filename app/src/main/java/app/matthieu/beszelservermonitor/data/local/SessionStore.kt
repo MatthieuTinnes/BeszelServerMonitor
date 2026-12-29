@@ -63,7 +63,9 @@ data class UnitPrefs(
 enum class FleetView { TILES, LIST }
 
 /** Sort keys of the fleet. [URGENCY] is design C's order (offline first, then the busiest). */
-enum class FleetSortKey { URGENCY, NAME, CPU, MEMORY, DISK, GPU, NETWORK, LOAD, TEMPERATURE, UPTIME, AGENT }
+enum class FleetSortKey {
+    URGENCY, NAME, CPU, MEMORY, DISK, GPU, NETWORK, LOAD, TEMPERATURE, UPTIME, AGENT, SWAP, SENT, RECEIVED, CONTAINERS, LAST_SEEN
+}
 
 /** Columns of the fleet table, as in the web UI's table view. */
 enum class FleetColumn(val sort: FleetSortKey) {
@@ -76,6 +78,11 @@ enum class FleetColumn(val sort: FleetSortKey) {
     TEMPERATURE(FleetSortKey.TEMPERATURE),
     UPTIME(FleetSortKey.UPTIME),
     AGENT(FleetSortKey.AGENT),
+    SWAP(FleetSortKey.SWAP),
+    SENT(FleetSortKey.SENT),
+    RECEIVED(FleetSortKey.RECEIVED),
+    CONTAINERS(FleetSortKey.CONTAINERS),
+    LAST_SEEN(FleetSortKey.LAST_SEEN),
 }
 
 data class FleetPrefs(
@@ -146,6 +153,13 @@ class SessionStore(private val context: Context) {
             it[FLEET_DESC] = value.descending
             it[FLEET_COLUMNS] = value.columns.joinToString(",") { c -> c.name }
         }
+    }
+
+    /** Whether the containers are grouped by stack rather than by system. */
+    val containersByStack: Flow<Boolean> = context.dataStore.data.map { it[CONTAINERS_BY_STACK] ?: false }
+
+    suspend fun setContainersByStack(value: Boolean) {
+        context.dataStore.edit { it[CONTAINERS_BY_STACK] = value }
     }
 
     /** Last hub URL and e-mail, to prefill the login form after a logout. */
@@ -233,7 +247,7 @@ class SessionStore(private val context: Context) {
     suspend fun loadSnapshot(hubUrl: String): MonitorSnapshot? {
         val prefs = context.dataStore.data.first()
         if (prefs[SNAP_HUB] != hubUrl) return null
-        return MonitorSnapshot(prefs[SNAP_DOWN] ?: emptySet(), prefs[SNAP_TRIGGERED] ?: emptySet())
+        return MonitorSnapshot(prefs[SNAP_DOWN] ?: emptySet(), prefs[SNAP_TRIGGERED] ?: emptySet(), prefs[SNAP_REBOOT])
     }
 
     suspend fun saveSnapshot(hubUrl: String, snapshot: MonitorSnapshot) {
@@ -241,6 +255,7 @@ class SessionStore(private val context: Context) {
             it[SNAP_HUB] = hubUrl
             it[SNAP_DOWN] = snapshot.down
             it[SNAP_TRIGGERED] = snapshot.triggered
+            if (snapshot.lastReboot == null) it.remove(SNAP_REBOOT) else it[SNAP_REBOOT] = snapshot.lastReboot
         }
     }
 
@@ -249,6 +264,7 @@ class SessionStore(private val context: Context) {
             it.remove(SNAP_HUB)
             it.remove(SNAP_DOWN)
             it.remove(SNAP_TRIGGERED)
+            it.remove(SNAP_REBOOT)
         }
     }
 
@@ -300,11 +316,13 @@ class SessionStore(private val context: Context) {
         val FLEET_SORT = stringPreferencesKey("fleet_sort")
         val FLEET_DESC = booleanPreferencesKey("fleet_desc")
         val FLEET_COLUMNS = stringPreferencesKey("fleet_columns")
+        val CONTAINERS_BY_STACK = booleanPreferencesKey("containers_by_stack")
         val BIO_HUB = stringPreferencesKey("bio_hub")
         val BIO_EMAIL = stringPreferencesKey("bio_email")
         val BIO_SEALED = stringPreferencesKey("bio_sealed")
         val SNAP_HUB = stringPreferencesKey("snap_hub")
         val SNAP_DOWN = stringSetPreferencesKey("snap_down")
         val SNAP_TRIGGERED = stringSetPreferencesKey("snap_triggered")
+        val SNAP_REBOOT = stringPreferencesKey("snap_reboot")
     }
 }

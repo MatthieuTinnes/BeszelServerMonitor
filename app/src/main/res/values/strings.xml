@@ -65,7 +65,7 @@
     <string name="fleet_uptime">Up %1$s</string>
     <string name="fleet_disk">disk %1$s</string>
     <string name="fleet_ram">RAM %1$s</string>
-    <string name="fleet_search">Search by name or host</string>
+    <string name="fleet_search">Search by name, host or tag</string>
     <string name="fleet_view_list">Show as a table</string>
     <string name="fleet_view_tiles">Show as tiles</string>
     <string name="filter_all">All</string>
@@ -89,6 +89,11 @@
     <string name="column_temperature">Temp</string>
     <string name="column_uptime">Uptime</string>
     <string name="column_agent">Agent</string>
+    <string name="column_swap">Swap</string>
+    <string name="column_sent">Sent</string>
+    <string name="column_received">Recv</string>
+    <string name="column_containers">Cont.</string>
+    <string name="column_last_seen">Seen</string>
     <string name="metric_cpu">CPU</string>
     <string name="metric_memory">Memory</string>
     <string name="metric_disk">Disk</string>
@@ -98,6 +103,11 @@
     <string name="metric_temperature">Temperature</string>
     <string name="metric_uptime">Uptime</string>
     <string name="metric_agent">Agent version</string>
+    <string name="metric_swap">Swap</string>
+    <string name="metric_sent">Network sent</string>
+    <string name="metric_received">Network received</string>
+    <string name="metric_containers">Running containers (with a problem)</string>
+    <string name="metric_last_seen">Last seen</string>
     <string name="chart_cpu_hour">CPU over the last hour</string>
     <string name="status_down">offline</string>
     <string name="status_paused">paused</string>
@@ -139,6 +149,12 @@
     <string name="chart_extra_disks">Other disks</string>
     <string name="chart_extra_disk_io">I/O (%1$s)</string>
     <string name="chart_battery">Battery</string>
+    <string name="chart_swap_io">Swap I/O (in + out)</string>
+    <string name="chart_inodes">Inode usage</string>
+    <string name="chart_extra_inodes">Inodes, other disks</string>
+    <string name="chart_network_errors">Network errors and discards</string>
+    <string name="chart_tcp">TCP connections</string>
+    <string name="chart_docker_disk_io">Container disk I/O</string>
     <string name="chart_shown">%1$d of %2$d</string>
     <string name="chart_peaks">Max 1 min</string>
     <string name="chart_peaks_a11y">Show the 1-minute peaks instead of averages</string>
@@ -157,6 +173,13 @@
     <string name="line_load1">1 min</string>
     <string name="line_load5">5 min</string>
     <string name="line_load15">15 min</string>
+    <string name="line_errors_in">Errors received</string>
+    <string name="line_errors_out">Errors sent</string>
+    <string name="line_discards_in">Discards received</string>
+    <string name="line_discards_out">Discards sent</string>
+    <string name="line_tcp_established">Established</string>
+    <string name="line_tcp_time_wait">Time wait</string>
+    <string name="line_tcp_total">Total</string>
     <string name="chart_at">At %1$s</string>
     <string name="chart_latest">Latest values</string>
     <string name="chart_back_to_latest">Back to latest</string>
@@ -262,10 +285,27 @@
     <string name="containers_paused_one">paused</string>
     <string name="containers_failed_one">failed</string>
     <string name="containers_starting">starting</string>
-    <string name="containers_search">Search name, image, port…</string>
+    <string name="containers_search">Search name, image, stack…</string>
+    <string name="containers_by_system">By system</string>
+    <string name="containers_by_stack">By stack</string>
+    <string name="containers_no_stack">Without a stack</string>
     <string name="container_cpu">CPU %1$s</string>
     <string name="container_ram">RAM %1$s</string>
     <string name="container_update_available">Image update available</string>
+
+    <!-- Proxmox guests -->
+    <string name="guests_title">Proxmox guests</string>
+    <string name="guests_running">Running: %1$d of %2$d</string>
+    <string name="guests_empty">No virtual machine or container reported by this node.</string>
+    <string name="guests_no_match">No guest matches this search.</string>
+    <string name="guests_search">Search name, ID, tag…</string>
+    <string name="guest_vm">VM %1$d</string>
+    <string name="guest_lxc">LXC %1$d</string>
+    <string name="guest_vcpus">%1$s vCPU</string>
+    <string name="guest_ha">HA %1$s</string>
+    <string name="guest_suspended">suspended</string>
+    <string name="guest_unknown">unknown</string>
+    <string name="chart_guest_cpu">CPU (% of the host)</string>
 
     <!-- Alerts -->
     <string name="alerts_title">Alerts</string>
@@ -359,6 +399,8 @@
     <string name="notif_down_text">The hub no longer receives data from its agent.</string>
     <string name="notif_up_title">%1$s is back online</string>
     <string name="notif_up_text">Its agent is sending data again.</string>
+    <string name="notif_reboot_title">%1$s restarted</string>
+    <string name="notif_reboot_text">Detected by the hub: %1$s</string>
     <string name="notif_alert_above">%1$s: %2$s above %3$s</string>
     <string name="notif_alert_below">%1$s: %2$s below %3$s</string>
     <string name="notif_alert_text">Average over %1$s min</string>
@@ -434,7 +476,7 @@
     <string name="alert_desc_container_health">Triggers when a container\'s health check reports unhealthy</string>
     <string name="alert_desc_systemd_failed">Triggers when any systemd service enters the failed state</string>
     <string name="alert_desc_package_updates">Triggers when package updates are available. Only apt, dnf and zypper tell security updates apart.</string>
-    <string name="alert_desc_reboot">Sent by the hub when the system restarts; this app does not notify it</string>
+    <string name="alert_desc_reboot">Triggers when the system restarts</string>
     <string name="alert_updates_all">Normal and security</string>
     <string name="alert_updates_security">Security only</string>
     <string name="alert_updates_normal">Normal only</string>
