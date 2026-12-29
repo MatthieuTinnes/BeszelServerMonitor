@@ -1,0 +1,6 @@
+Features
+- Replace the dot separators in the interface (#19)
+- Animate the navigation bar and its icons (#20)
+- New launcher icon, with refreshed store images (#21)
+Other
+- Send a draft Play release while the app is a draft (#17)
