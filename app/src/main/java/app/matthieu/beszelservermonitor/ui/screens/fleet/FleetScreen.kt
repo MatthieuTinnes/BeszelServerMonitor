@@ -68,6 +68,7 @@ import app.matthieu.beszelservermonitor.data.ChartRange
 import app.matthieu.beszelservermonitor.data.model.AlertRecord
 import app.matthieu.beszelservermonitor.data.model.ContainerHealth
 import app.matthieu.beszelservermonitor.data.model.ContainerRecord
+import app.matthieu.beszelservermonitor.data.model.SystemInfo
 import app.matthieu.beszelservermonitor.data.model.SystemRecord
 import app.matthieu.beszelservermonitor.data.model.SystemStatus
 import app.matthieu.beszelservermonitor.ui.FloatingNavClearance
@@ -478,7 +479,7 @@ private fun FeaturedTile(system: SystemRecord, state: FleetState, modifier: Modi
         }
         Spacer(Modifier.weight(1f))
         BigValue(info.cpu)
-        MetaText(listOf(stringResource(R.string.metric_cpu), stringResource(R.string.fleet_disk, Format.pct(info.diskPct))), style = BentoType.small, color = colors.fg)
+        MetaText(listOf(stringResource(R.string.metric_cpu), fullerUsage(info)), style = BentoType.small, color = colors.fg)
     }
 }
 
@@ -495,6 +496,15 @@ private fun BigValue(pct: Double, size: Int = 40) {
     )
 }
 
+/** Next to the CPU, the fuller of memory and disk: the one that can explain the tile's colour. */
+@Composable
+private fun fullerUsage(info: SystemInfo): String =
+    if (info.diskPct > info.memPct) {
+        stringResource(R.string.fleet_disk, Format.pct(info.diskPct))
+    } else {
+        stringResource(R.string.fleet_ram, Format.pct(info.memPct))
+    }
+
 @Composable
 private fun SystemTile(system: SystemRecord, alerts: List<AlertRecord>, now: Instant, modifier: Modifier, onClick: () -> Unit) {
     val bento = LocalBento.current
@@ -505,14 +515,7 @@ private fun SystemTile(system: SystemRecord, alerts: List<AlertRecord>, now: Ins
         SystemStatus.DOWN -> Format.since(Format.parseDate(system.updated), now) to listOf(stringResource(R.string.status_down))
         SystemStatus.PAUSED -> "—" to listOf(stringResource(R.string.status_paused))
         SystemStatus.PENDING -> "…" to listOf(stringResource(R.string.status_pending))
-        SystemStatus.UP -> {
-            val second = if (info.diskPct > info.memPct) {
-                stringResource(R.string.fleet_disk, Format.pct(info.diskPct))
-            } else {
-                stringResource(R.string.fleet_ram, Format.pct(info.memPct))
-            }
-            Format.pct(info.cpu) to listOf(stringResource(R.string.metric_cpu), second)
-        }
+        SystemStatus.UP -> Format.pct(info.cpu) to listOf(stringResource(R.string.metric_cpu), fullerUsage(info))
     }
     BentoCard(
         modifier.fillMaxWidth().fillMaxHeight(),
