@@ -98,6 +98,16 @@ data class SystemInfo(
     @SerialName("pu") val packageUpdates: List<Int> = emptyList(),
     @SerialName("jl") val systemdLogs: Boolean = false,
     @SerialName("p") val podman: Boolean = false,
+    // Set by the hub since Beszel 0.22, missing before.
+    /** Null when the system has no swap. */
+    @SerialName("sp") val swapPct: Double? = null,
+    /** Bytes per second. */
+    @SerialName("bs") val sentBytes: Long? = null,
+    @SerialName("br") val receivedBytes: Long? = null,
+    /** [running, with issues]: unhealthy running containers and crashed ones. */
+    @SerialName("cn") val containers: List<Int> = emptyList(),
+    /** Unix seconds of the last data from the agent; 0 when unknown. */
+    @SerialName("ls") val lastSeen: Long = 0,
 ) {
     val bandwidthBytesPerSec: Long
         get() = if (bandwidthBytes > 0) bandwidthBytes else (bandwidthMb * 1024 * 1024).toLong()

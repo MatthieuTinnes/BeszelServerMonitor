@@ -89,6 +89,11 @@
     <string name="column_temperature">Temp</string>
     <string name="column_uptime">Uptime</string>
     <string name="column_agent">Agent</string>
+    <string name="column_swap">Swap</string>
+    <string name="column_sent">Sent</string>
+    <string name="column_received">Recv</string>
+    <string name="column_containers">Cont.</string>
+    <string name="column_last_seen">Seen</string>
     <string name="metric_cpu">CPU</string>
     <string name="metric_memory">Memory</string>
     <string name="metric_disk">Disk</string>
@@ -98,6 +103,11 @@
     <string name="metric_temperature">Temperature</string>
     <string name="metric_uptime">Uptime</string>
     <string name="metric_agent">Agent version</string>
+    <string name="metric_swap">Swap</string>
+    <string name="metric_sent">Network sent</string>
+    <string name="metric_received">Network received</string>
+    <string name="metric_containers">Running containers (with a problem)</string>
+    <string name="metric_last_seen">Last seen</string>
     <string name="chart_cpu_hour">CPU over the last hour</string>
     <string name="status_down">offline</string>
     <string name="status_paused">paused</string>

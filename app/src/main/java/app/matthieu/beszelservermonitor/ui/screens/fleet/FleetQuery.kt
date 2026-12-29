@@ -63,6 +63,11 @@ data class FleetQuery(
             val byVersion = compareBy<SystemRecord, String?>(nullsLast(order())) { it.info.agentVersion.ifBlank { null }?.let(::versionKey) }
             return kept.sortedWith(byVersion.then(byName))
         }
+        if (sort == FleetSortKey.LAST_SEEN) {
+            // The table shows how long ago: the oldest contact is the highest value.
+            val byAge = compareBy<SystemRecord, Long?>(nullsLast(order())) { s -> s.info.lastSeen.takeIf { it > 0 }?.let { -it } }
+            return kept.sortedWith(byAge.then(byName))
+        }
         // Metrics of systems that are not up are stale or empty: they always go last.
         val byValue = compareBy<SystemRecord, Double?>(nullsLast(order())) { metric(it, sort) }
         return kept.sortedWith(byValue.then(byName))
@@ -90,7 +95,11 @@ data class FleetQuery(
                 FleetSortKey.LOAD -> info.loadAvg.firstOrNull()
                 FleetSortKey.TEMPERATURE -> info.dashboardTemp.takeIf { it > 0 }
                 FleetSortKey.UPTIME -> info.uptimeSeconds.toDouble().takeIf { it > 0 }
-                FleetSortKey.URGENCY, FleetSortKey.NAME, FleetSortKey.AGENT -> null
+                FleetSortKey.SWAP -> info.swapPct
+                FleetSortKey.SENT -> info.sentBytes?.toDouble()
+                FleetSortKey.RECEIVED -> info.receivedBytes?.toDouble()
+                FleetSortKey.CONTAINERS -> info.containers.firstOrNull()?.toDouble()
+                FleetSortKey.URGENCY, FleetSortKey.NAME, FleetSortKey.AGENT, FleetSortKey.LAST_SEEN -> null
             }
         }
 

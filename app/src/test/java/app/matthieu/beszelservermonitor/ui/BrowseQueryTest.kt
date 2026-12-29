@@ -14,6 +14,7 @@ import app.matthieu.beszelservermonitor.ui.screens.fleet.FleetQuery
 import app.matthieu.beszelservermonitor.ui.screens.fleet.FleetTag
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -68,6 +69,28 @@ class BrowseQueryTest {
         // "backup" is down: its 99 % CPU is stale and must not lead the list.
         assertEquals(listOf("db", "web", "backup", "lab"), names(FleetQuery(sort = FleetSortKey.CPU, descending = true).apply(fleet, emptyList())))
         assertEquals(listOf("web", "db", "backup", "lab"), names(FleetQuery(sort = FleetSortKey.CPU, descending = false).apply(fleet, emptyList())))
+    }
+
+    @Test
+    fun hubColumnsSortAndLeaveOldHubsLast() {
+        fun info(name: String, info: SystemInfo, status: String = "up") = SystemRecord(id = name, name = name, rawStatus = status, info = info)
+        val systems = listOf(
+            info("a", SystemInfo(swapPct = 0.0, sentBytes = 0, receivedBytes = 9, containers = listOf(3, 1), lastSeen = 2_000)),
+            info("b", SystemInfo(swapPct = 40.0, sentBytes = 5, receivedBytes = 1, containers = listOf(8, 0), lastSeen = 1_900)),
+            info("down", SystemInfo(swapPct = 90.0, sentBytes = 99, lastSeen = 1_000), status = "down"),
+            info("old", SystemInfo()),
+        )
+        fun sorted(key: FleetSortKey) = names(FleetQuery().sortedBy(key).apply(systems, emptyList()))
+        assertEquals(listOf("b", "a", "down", "old"), sorted(FleetSortKey.SWAP))
+        assertEquals(listOf("b", "a", "down", "old"), sorted(FleetSortKey.SENT))
+        assertEquals(listOf("a", "b", "down", "old"), sorted(FleetSortKey.RECEIVED))
+        assertEquals(listOf("b", "a", "down", "old"), sorted(FleetSortKey.CONTAINERS))
+        // Longest silence first, offline systems included.
+        assertEquals(listOf("down", "b", "a", "old"), sorted(FleetSortKey.LAST_SEEN))
+        // Zero is a reading; a missing field is not.
+        assertEquals(0.0, FleetQuery.metric(systems[0], FleetSortKey.SENT)!!, 0.0)
+        assertNull(FleetQuery.metric(systems[3], FleetSortKey.SENT))
+        assertNull(FleetQuery.metric(systems[3], FleetSortKey.SWAP))
     }
 
     @Test

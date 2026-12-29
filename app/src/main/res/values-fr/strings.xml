@@ -88,6 +88,11 @@
     <string name="column_temperature">Temp.</string>
     <string name="column_uptime">Allumé</string>
     <string name="column_agent">Agent</string>
+    <string name="column_swap">Swap</string>
+    <string name="column_sent">Envoi</string>
+    <string name="column_received">Récep.</string>
+    <string name="column_containers">Cont.</string>
+    <string name="column_last_seen">Vu</string>
     <string name="metric_cpu">CPU</string>
     <string name="metric_memory">Mémoire</string>
     <string name="metric_disk">Disque</string>
@@ -97,6 +102,11 @@
     <string name="metric_temperature">Température</string>
     <string name="metric_uptime">Durée d\'allumage</string>
     <string name="metric_agent">Version de l\'agent</string>
+    <string name="metric_swap">Swap</string>
+    <string name="metric_sent">Réseau envoyé</string>
+    <string name="metric_received">Réseau reçu</string>
+    <string name="metric_containers">Conteneurs actifs (en défaut)</string>
+    <string name="metric_last_seen">Dernier contact</string>
     <string name="chart_cpu_hour">CPU sur la dernière heure</string>
     <string name="status_down">hors ligne</string>
     <string name="status_paused">en pause</string>

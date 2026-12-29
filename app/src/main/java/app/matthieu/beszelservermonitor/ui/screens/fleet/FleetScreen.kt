@@ -291,6 +291,7 @@ fun FleetScreen(onSystem: (String) -> Unit, onAlerts: () -> Unit, onContainers: 
                                 state.alerts,
                                 prefs.columns.take(maxColumns),
                                 query,
+                                now,
                                 onSort = { key -> query.sortedBy(key).let { vm.savePrefs(prefs.copy(sort = it.sort, descending = it.descending)) } },
                                 onSystem = onSystem,
                                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),

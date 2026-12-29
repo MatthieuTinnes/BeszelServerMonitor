@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,6 +51,7 @@ import app.matthieu.beszelservermonitor.ui.levelOf
 import app.matthieu.beszelservermonitor.ui.theme.BentoColors
 import app.matthieu.beszelservermonitor.ui.theme.BentoType
 import app.matthieu.beszelservermonitor.ui.theme.LocalBento
+import java.time.Instant
 
 /** Width of a value column of the fleet table. */
 private val CellWidth = 60.dp
@@ -72,6 +75,11 @@ fun columnLabel(column: FleetColumn): Int = when (column) {
     FleetColumn.TEMPERATURE -> R.string.column_temperature
     FleetColumn.UPTIME -> R.string.column_uptime
     FleetColumn.AGENT -> R.string.column_agent
+    FleetColumn.SWAP -> R.string.column_swap
+    FleetColumn.SENT -> R.string.column_sent
+    FleetColumn.RECEIVED -> R.string.column_received
+    FleetColumn.CONTAINERS -> R.string.column_containers
+    FleetColumn.LAST_SEEN -> R.string.column_last_seen
 }
 
 /** Full name of a sort key, for the sort menu and the column picker. */
@@ -88,6 +96,11 @@ fun sortLabel(key: FleetSortKey): Int = when (key) {
     FleetSortKey.TEMPERATURE -> R.string.metric_temperature
     FleetSortKey.UPTIME -> R.string.metric_uptime
     FleetSortKey.AGENT -> R.string.metric_agent
+    FleetSortKey.SWAP -> R.string.metric_swap
+    FleetSortKey.SENT -> R.string.metric_sent
+    FleetSortKey.RECEIVED -> R.string.metric_received
+    FleetSortKey.CONTAINERS -> R.string.metric_containers
+    FleetSortKey.LAST_SEEN -> R.string.metric_last_seen
 }
 
 /** "↓" or "↑" after the sorted column; nothing for the urgency order, which has no direction. */
@@ -104,6 +117,7 @@ fun FleetTable(
     alerts: List<AlertRecord>,
     columns: List<FleetColumn>,
     query: FleetQuery,
+    now: Instant,
     onSort: (FleetSortKey) -> Unit,
     onSystem: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -134,7 +148,7 @@ fun FleetTable(
                     statusLine(system)?.let { Text(it, style = BentoType.small, color = if (level == Level.DOWN) bento.hotFg else bento.mute, maxLines = 1) }
                 }
                 columns.forEach { column ->
-                    val (text, color) = cell(system, column, bento)
+                    val (text, color) = cell(system, column, now, bento)
                     Text(
                         text,
                         style = BentoType.small,
@@ -177,9 +191,13 @@ private fun statusLine(system: SystemRecord): String? = when (system.status) {
     SystemStatus.UP -> null
 }
 
-private fun cell(system: SystemRecord, column: FleetColumn, bento: BentoColors): Pair<String, Color> {
+private fun cell(system: SystemRecord, column: FleetColumn, now: Instant, bento: BentoColors): Pair<String, Color> {
     val info = system.info
     if (column == FleetColumn.AGENT) return info.agentVersion.ifBlank { "—" } to bento.mute
+    // Most useful for a system that is not up, so not a metric.
+    if (column == FleetColumn.LAST_SEEN) {
+        return if (info.lastSeen > 0) Format.since(Instant.ofEpochSecond(info.lastSeen), now) to bento.ink else "—" to bento.mute
+    }
     val value = FleetQuery.metric(system, column.sort) ?: return "—" to bento.mute
     fun pct(): Pair<String, Color> = Format.pct(value) to when (levelOf(value)) {
         Level.CRIT -> bento.hotFg
@@ -187,12 +205,17 @@ private fun cell(system: SystemRecord, column: FleetColumn, bento: BentoColors):
         else -> bento.ink
     }
     return when (column) {
-        FleetColumn.CPU, FleetColumn.MEMORY, FleetColumn.DISK, FleetColumn.GPU -> pct()
-        FleetColumn.NETWORK -> Format.netRate(value.toLong()) to bento.ink
+        FleetColumn.CPU, FleetColumn.MEMORY, FleetColumn.DISK, FleetColumn.GPU, FleetColumn.SWAP -> pct()
+        FleetColumn.NETWORK, FleetColumn.SENT, FleetColumn.RECEIVED -> Format.netRate(value.toLong()) to bento.ink
         FleetColumn.LOAD -> Format.decimal(value, 2) to bento.ink
         FleetColumn.TEMPERATURE -> Format.temp(value) to bento.ink
         FleetColumn.UPTIME -> Format.uptime(value.toLong()) to bento.ink
-        FleetColumn.AGENT -> info.agentVersion to bento.mute
+        FleetColumn.CONTAINERS -> {
+            // "8 (1)": running, then those with a problem.
+            val issues = info.containers.getOrNull(1) ?: 0
+            if (issues > 0) "${value.toInt()} ($issues)" to bento.hotFg else "${value.toInt()}" to bento.ink
+        }
+        FleetColumn.AGENT, FleetColumn.LAST_SEEN -> "—" to bento.mute // handled above
     }
 }
 
@@ -207,7 +230,11 @@ fun ColumnPickerSheet(columns: List<FleetColumn>, max: Int, onChange: (List<Flee
         containerColor = bento.bg,
     ) {
         Column(
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(stringResource(R.string.fleet_columns), style = BentoType.title(19.sp), color = bento.ink)

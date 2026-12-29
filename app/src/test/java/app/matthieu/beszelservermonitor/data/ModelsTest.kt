@@ -8,6 +8,7 @@ import app.matthieu.beszelservermonitor.data.model.SystemStatus
 import app.matthieu.beszelservermonitor.data.remote.BeszelJson
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -101,6 +102,11 @@ class ModelsTest {
         assertEquals(listOf("prod"), s.tags)
         assertEquals(41.5, s.info.inodesPct, 0.0)
         assertEquals(listOf(12, 3, 2), s.info.packageUpdates)
+        assertNull(s.info.swapPct)
+        assertEquals(1_000L, s.info.sentBytes)
+        assertEquals(2_000L, s.info.receivedBytes)
+        assertEquals(listOf(8, 1), s.info.containers)
+        assertEquals(1_796_500_000L, s.info.lastSeen)
         val c = BeszelJson.decodeFromString(
             ContainerRecord.serializer(),
             """{"id":"c","status":"Up 2 days","net":1048576,"stack":"web","diskIo":true,"diskRead":10,"diskWrite":0}""",

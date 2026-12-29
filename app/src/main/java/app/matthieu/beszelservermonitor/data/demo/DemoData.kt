@@ -41,9 +41,11 @@ internal object DemoData {
         val agent: String = "0.22.0",
         val services: Int = 0,
         val failedServices: Int = 0,
-        /** Minutes since the agent last reported: how long an offline system has been down. */
+        /** Minutes since the agent last reported: how long an offline or paused system has been silent. */
         val silentMin: Long = 0,
         val tags: List<String> = emptyList(),
+        /** Percent in use, or null without swap. */
+        val swap: Double? = null,
     ) {
         /** The record as the hub lists it. With a [tick], the busy values drift from one tick to the next. */
         fun json(tick: Int?) = buildJsonObject {
@@ -60,6 +62,7 @@ internal object DemoData {
             putJsonArray("tags") { tags.forEach { add(it) } }
             putJsonObject("info") {
                 if (status == "pending") return@putJsonObject
+                put("ls", Instant.now().epochSecond - silentMin * 60)
                 put("h", name)
                 put("k", "6.8.0-49-generic")
                 put("c", cores)
@@ -70,6 +73,11 @@ internal object DemoData {
                 put("mp", mem)
                 put("dp", disk)
                 put("bb", bandwidth)
+                put("bs", bandwidth / 4)
+                put("br", bandwidth - bandwidth / 4)
+                if (swap != null) put("sp", swap)
+                val containers = CONTAINERS.filter { it.system == id }
+                if (containers.isNotEmpty()) putJsonArray("cn") { add(containers.count { it.running }); add(containers.count { it.problem }) }
                 put("v", agent)
                 if (gpu > 0) put("g", gpu)
                 if (temp > 0) put("dt", temp)
@@ -110,6 +118,9 @@ internal object DemoData {
         /** Compose project or Swarm stack. */
         val stack: String = "",
     ) {
+        val running: Boolean get() = status.startsWith("Up")
+        val problem: Boolean get() = health == 3
+
         fun json(tick: Int?) = buildJsonObject {
             val w = if (tick != null) wave(tick, id.hashCode() % 97) else 0.0
             val cpu = if (w == 0.0) cpu else round2(max(0.05, cpu * (1 + 0.3 * w)))
@@ -234,32 +245,32 @@ internal object DemoData {
         DemoSystem(
             "nas", "nas", "up", "10.0.0.2", cpu = 23.4, mem = 58.0, disk = 71.0, os = "Debian GNU/Linux 12 (bookworm)",
             cpuModel = "AMD Ryzen 5 5600G", cores = 6, memGb = 32, uptimeDays = 41, temp = 46.0, bandwidth = 2_400_000,
-            services = 24, failedServices = 1, tags = listOf("homelab", "storage"),
+            services = 24, failedServices = 1, tags = listOf("homelab", "storage"), swap = 18.0,
         ),
         DemoSystem(
             "web", "web-01", "up", "10.0.0.3", cpu = 64.2, mem = 71.0, disk = 38.0, os = "Ubuntu 24.04.1 LTS",
             cpuModel = "Intel Xeon E-2236", cores = 6, memGb = 16, uptimeDays = 12, temp = 58.0, bandwidth = 8_900_000,
-            tags = listOf("prod"),
+            tags = listOf("prod"), swap = 31.0,
         ),
         DemoSystem(
             "db", "db-primary", "up", "10.0.0.4", cpu = 37.8, mem = 84.0, disk = 62.0, os = "Debian GNU/Linux 12 (bookworm)",
             cpuModel = "Intel Xeon Silver 4210R", cores = 10, memGb = 64, uptimeDays = 88, temp = 52.0, bandwidth = 3_100_000,
-            tags = listOf("prod"),
+            tags = listOf("prod"), swap = 82.0,
         ),
         DemoSystem(
             "gpu", "gpu-box", "up", "10.0.0.5", cpu = 31.0, mem = 47.0, disk = 55.0, os = "Ubuntu 24.04.1 LTS",
             cpuModel = "AMD Ryzen 9 7900", cores = 12, memGb = 64, uptimeDays = 3, temp = 67.0, gpu = 72.0, bandwidth = 650_000,
-            tags = listOf("homelab"),
+            tags = listOf("homelab"), swap = 4.0,
         ),
         DemoSystem(
             "media", "media", "up", "10.0.0.6", cpu = 18.5, mem = 42.0, disk = 92.0, os = "Debian GNU/Linux 12 (bookworm)",
             cpuModel = "Intel Core i5-12400", cores = 6, memGb = 16, uptimeDays = 27, temp = 44.0, bandwidth = 12_300_000,
-            tags = listOf("homelab"),
+            tags = listOf("homelab"), swap = 12.0,
         ),
         DemoSystem(
             "dns", "pi-hole", "up", "10.0.0.53", cpu = 3.1, mem = 24.0, disk = 18.0, os = "Raspbian GNU/Linux 12",
             cpuModel = "Cortex-A72", cores = 4, memGb = 4, uptimeDays = 133, temp = 49.0, bandwidth = 90_000,
-            tags = listOf("network"),
+            tags = listOf("network"), swap = 22.0,
         ),
         DemoSystem(
             "router", "router", "up", "10.0.0.1", cpu = 7.6, mem = 31.0, disk = 12.0, os = "Alpine Linux v3.20",
@@ -274,7 +285,7 @@ internal object DemoData {
         DemoSystem(
             "lab", "lab-k3s", "paused", "10.0.0.9", cpu = 0.0, mem = 0.0, disk = 0.0, os = "Ubuntu 24.04.1 LTS",
             cpuModel = "Intel Core i7-8700T", cores = 6, memGb = 32, uptimeDays = 0,
-            tags = listOf("homelab"),
+            silentMin = 3_120, tags = listOf("homelab"),
         ),
     )
 
@@ -412,7 +423,9 @@ internal object DemoData {
                         add((memTotal * memPct / 100).roundToLong())
                         add(memTotal / 6)
                     }
-                    putJsonArray("swap") { add(4 * GIB); add((0.6 * GIB * (1.2 + w)).roundToLong()) }
+                    if (sys.swap != null) {
+                        putJsonArray("swap") { add(4 * GIB); add((4 * GIB * sys.swap / 100 * (1 + 0.15 * w)).roundToLong()) }
+                    }
                     put("d", 1_800.0)
                     put("du", round1(1_800 * sys.disk / 100))
                     put("dp", sys.disk)

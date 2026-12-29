@@ -63,7 +63,9 @@ data class UnitPrefs(
 enum class FleetView { TILES, LIST }
 
 /** Sort keys of the fleet. [URGENCY] is design C's order (offline first, then the busiest). */
-enum class FleetSortKey { URGENCY, NAME, CPU, MEMORY, DISK, GPU, NETWORK, LOAD, TEMPERATURE, UPTIME, AGENT }
+enum class FleetSortKey {
+    URGENCY, NAME, CPU, MEMORY, DISK, GPU, NETWORK, LOAD, TEMPERATURE, UPTIME, AGENT, SWAP, SENT, RECEIVED, CONTAINERS, LAST_SEEN
+}
 
 /** Columns of the fleet table, as in the web UI's table view. */
 enum class FleetColumn(val sort: FleetSortKey) {
@@ -76,6 +78,11 @@ enum class FleetColumn(val sort: FleetSortKey) {
     TEMPERATURE(FleetSortKey.TEMPERATURE),
     UPTIME(FleetSortKey.UPTIME),
     AGENT(FleetSortKey.AGENT),
+    SWAP(FleetSortKey.SWAP),
+    SENT(FleetSortKey.SENT),
+    RECEIVED(FleetSortKey.RECEIVED),
+    CONTAINERS(FleetSortKey.CONTAINERS),
+    LAST_SEEN(FleetSortKey.LAST_SEEN),
 }
 
 data class FleetPrefs(
