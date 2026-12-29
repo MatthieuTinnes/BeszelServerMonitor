@@ -64,7 +64,7 @@
     <string name="fleet_uptime">Allumé depuis %1$s</string>
     <string name="fleet_disk">disque %1$s</string>
     <string name="fleet_ram">RAM %1$s</string>
-    <string name="fleet_search">Rechercher par nom ou hôte</string>
+    <string name="fleet_search">Rechercher par nom, hôte ou étiquette</string>
     <string name="fleet_view_list">Afficher en tableau</string>
     <string name="fleet_view_tiles">Afficher en tuiles</string>
     <string name="filter_all">Tous</string>

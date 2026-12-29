@@ -208,7 +208,7 @@ class BeszelRepository(
     suspend fun hubInfo(): HubInfo = pb.get("api/beszel/info", HubInfo.serializer())
 
     suspend fun systems(): List<SystemRecord> =
-        pb.fullList("systems", SystemRecord.serializer(), sort = "+name", fields = "id,name,status,host,port,info,updated")
+        pb.fullList("systems", SystemRecord.serializer(), sort = "+name", fields = "id,name,status,host,port,info,updated,tags")
 
     suspend fun system(id: String): SystemRecord =
         pb.get("api/collections/systems/records/$id", SystemRecord.serializer())

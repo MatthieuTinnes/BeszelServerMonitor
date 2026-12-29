@@ -17,7 +17,7 @@ import okhttp3.HttpUrl
 import java.time.Instant
 
 /**
- * A Beszel 0.21 hub that runs inside the app, behind the login screen's "Try the demo" button:
+ * A Beszel 0.22 hub that runs inside the app, behind the login screen's "Try the demo" button:
  * it lets anyone, store reviewers included, use every screen without a server.
  *
  * It answers the requests [DemoInterceptor] catches, so the rest of the app talks to it as to
@@ -174,7 +174,7 @@ class DemoHub(private val live: Boolean = true) {
         const val EMAIL = "demo@demo.invalid"
         const val PASSWORD = "beszel-demo"
 
-        private const val VERSION = "0.21.2"
+        private const val VERSION = "0.22.0"
         private val SYSTEM_FILTER = Regex("system='([^']*)'")
         private val TYPE_FILTER = Regex("type='([^']*)'")
     }

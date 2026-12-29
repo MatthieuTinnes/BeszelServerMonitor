@@ -218,15 +218,20 @@ fun FleetScreen(onSystem: (String) -> Unit, onAlerts: () -> Unit, onContainers: 
 
     var text by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(FleetFilter.ALL) }
+    var pickedTags by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var picker by rememberSaveable { mutableStateOf(false) }
-    val query = FleetQuery(text, filter, prefs.sort, prefs.descending)
+    val tags = FleetTag.of(state.systems)
+    // A picked tag that no system has any more stops filtering: its chip is gone.
+    val activeTags = tags.map { it.key }.filter { it in pickedTags }.toSet()
+    val query = FleetQuery(text, filter, prefs.sort, prefs.descending, activeTags)
     val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
     val maxColumns = maxFleetColumns(windowWidth)
 
     // The fleet is the start screen: back first clears the search and filter, then leaves the app.
-    BackHandler(enabled = text.isNotEmpty() || filter != FleetFilter.ALL) {
+    BackHandler(enabled = text.isNotEmpty() || query.isFiltered) {
         text = ""
         filter = FleetFilter.ALL
+        pickedTags = emptyList()
     }
 
     val now by produceState(Instant.now()) {
@@ -274,6 +279,9 @@ fun FleetScreen(onSystem: (String) -> Unit, onAlerts: () -> Unit, onContainers: 
                             onColumns = { picker = true },
                         )
                     }
+                    if (tags.isNotEmpty()) item {
+                        TagChips(tags, activeTags) { key -> pickedTags = if (key in activeTags) pickedTags - key else pickedTags + key }
+                    }
                     val shown = query.apply(state.systems, state.alerts)
                     when {
                         shown.isEmpty() -> item { EmptyCard(stringResource(R.string.fleet_no_match), Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp)) }
@@ -291,7 +299,7 @@ fun FleetScreen(onSystem: (String) -> Unit, onAlerts: () -> Unit, onContainers: 
                         else -> item { Tiles(state, shown, featured = query.isDefault, now, onSystem) }
                     }
                     // A search or a filter is about systems: the containers summary would only be in the way.
-                    if (text.isBlank() && filter == FleetFilter.ALL && state.containers.isNotEmpty()) item { ContainersCard(state.containers, onContainers) }
+                    if (!query.isFiltered && state.containers.isNotEmpty()) item { ContainersCard(state.containers, onContainers) }
                 }
             }
         }
@@ -346,6 +354,17 @@ private fun Controls(
             onSelect = onSort,
         )
         if (prefs.view == FleetView.LIST) IconChip(BentoIcons.Columns, stringResource(R.string.fleet_columns), onColumns)
+    }
+}
+
+/** Tags of the fleet (Beszel 0.22+); several can be on, and a system with any of them is shown. */
+@Composable
+private fun TagChips(tags: List<FleetTag>, selected: Set<String>, onToggle: (String) -> Unit) {
+    Row(
+        Modifier.padding(top = 8.dp).fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        tags.forEach { tag -> Chip("#${tag.name}", tag.key in selected, { onToggle(tag.key) }, count = tag.count) }
     }
 }
 

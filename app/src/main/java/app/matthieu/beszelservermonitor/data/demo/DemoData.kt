@@ -18,7 +18,7 @@ import kotlin.math.sin
 
 /**
  * The made-up homelab served by [DemoHub]: nine systems, one offline and one paused, with their
- * containers, services, disks and alert rules, in the JSON of a Beszel 0.21 hub.
+ * containers, services, disks and alert rules, in the JSON of a Beszel 0.22 hub.
  */
 internal object DemoData {
 
@@ -38,11 +38,12 @@ internal object DemoData {
         val temp: Double = 0.0,
         val gpu: Double = 0.0,
         val bandwidth: Long = 0,
-        val agent: String = "0.21.2",
+        val agent: String = "0.22.0",
         val services: Int = 0,
         val failedServices: Int = 0,
         /** Minutes since the agent last reported: how long an offline system has been down. */
         val silentMin: Long = 0,
+        val tags: List<String> = emptyList(),
     ) {
         /** The record as the hub lists it. With a [tick], the busy values drift from one tick to the next. */
         fun json(tick: Int?) = buildJsonObject {
@@ -56,6 +57,7 @@ internal object DemoData {
             put("host", host)
             put("port", "45876")
             put("updated", pbDate(Instant.now().minus(silentMin, ChronoUnit.MINUTES)))
+            putJsonArray("tags") { tags.forEach { add(it) } }
             putJsonObject("info") {
                 if (status == "pending") return@putJsonObject
                 put("h", name)
@@ -229,40 +231,47 @@ internal object DemoData {
         DemoSystem(
             "nas", "nas", "up", "10.0.0.2", cpu = 23.4, mem = 58.0, disk = 71.0, os = "Debian GNU/Linux 12 (bookworm)",
             cpuModel = "AMD Ryzen 5 5600G", cores = 6, memGb = 32, uptimeDays = 41, temp = 46.0, bandwidth = 2_400_000,
-            services = 24, failedServices = 1,
+            services = 24, failedServices = 1, tags = listOf("homelab", "storage"),
         ),
         DemoSystem(
             "web", "web-01", "up", "10.0.0.3", cpu = 64.2, mem = 71.0, disk = 38.0, os = "Ubuntu 24.04.1 LTS",
             cpuModel = "Intel Xeon E-2236", cores = 6, memGb = 16, uptimeDays = 12, temp = 58.0, bandwidth = 8_900_000,
+            tags = listOf("prod"),
         ),
         DemoSystem(
             "db", "db-primary", "up", "10.0.0.4", cpu = 37.8, mem = 84.0, disk = 62.0, os = "Debian GNU/Linux 12 (bookworm)",
             cpuModel = "Intel Xeon Silver 4210R", cores = 10, memGb = 64, uptimeDays = 88, temp = 52.0, bandwidth = 3_100_000,
+            tags = listOf("prod"),
         ),
         DemoSystem(
             "gpu", "gpu-box", "up", "10.0.0.5", cpu = 31.0, mem = 47.0, disk = 55.0, os = "Ubuntu 24.04.1 LTS",
             cpuModel = "AMD Ryzen 9 7900", cores = 12, memGb = 64, uptimeDays = 3, temp = 67.0, gpu = 72.0, bandwidth = 650_000,
+            tags = listOf("homelab"),
         ),
         DemoSystem(
             "media", "media", "up", "10.0.0.6", cpu = 18.5, mem = 42.0, disk = 92.0, os = "Debian GNU/Linux 12 (bookworm)",
             cpuModel = "Intel Core i5-12400", cores = 6, memGb = 16, uptimeDays = 27, temp = 44.0, bandwidth = 12_300_000,
+            tags = listOf("homelab"),
         ),
         DemoSystem(
             "dns", "pi-hole", "up", "10.0.0.53", cpu = 3.1, mem = 24.0, disk = 18.0, os = "Raspbian GNU/Linux 12",
             cpuModel = "Cortex-A72", cores = 4, memGb = 4, uptimeDays = 133, temp = 49.0, bandwidth = 90_000,
+            tags = listOf("network"),
         ),
         DemoSystem(
             "router", "router", "up", "10.0.0.1", cpu = 7.6, mem = 31.0, disk = 12.0, os = "Alpine Linux v3.20",
             cpuModel = "Intel Celeron N5105", cores = 4, memGb = 8, uptimeDays = 61, temp = 41.0, bandwidth = 5_200_000,
+            tags = listOf("network"),
         ),
         DemoSystem(
             "backup", "backup-offsite", "down", "backup.example.net", cpu = 0.0, mem = 0.0, disk = 0.0,
             os = "Debian GNU/Linux 12 (bookworm)", cpuModel = "Intel Atom C3558", cores = 4, memGb = 8, uptimeDays = 0,
-            silentMin = 184,
+            silentMin = 184, tags = listOf("storage"),
         ),
         DemoSystem(
             "lab", "lab-k3s", "paused", "10.0.0.9", cpu = 0.0, mem = 0.0, disk = 0.0, os = "Ubuntu 24.04.1 LTS",
             cpuModel = "Intel Core i7-8700T", cores = 6, memGb = 32, uptimeDays = 0,
+            tags = listOf("homelab"),
         ),
     )
 

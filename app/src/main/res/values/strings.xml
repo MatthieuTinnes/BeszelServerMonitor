@@ -65,7 +65,7 @@
     <string name="fleet_uptime">Up %1$s</string>
     <string name="fleet_disk">disk %1$s</string>
     <string name="fleet_ram">RAM %1$s</string>
-    <string name="fleet_search">Search by name or host</string>
+    <string name="fleet_search">Search by name, host or tag</string>
     <string name="fleet_view_list">Show as a table</string>
     <string name="fleet_view_tiles">Show as tiles</string>
     <string name="filter_all">All</string>

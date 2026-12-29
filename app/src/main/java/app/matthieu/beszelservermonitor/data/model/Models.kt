@@ -4,7 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /*
- * Records of the Beszel hub (PocketBase collections), as of Beszel 0.21.
+ * Records of the Beszel hub (PocketBase collections), as of Beszel 0.22.
  * Field names follow the hub's compact JSON keys; see internal/entities/system/system.go
  * and internal/migrations in henrygd/beszel. Every field has a default so older hubs and
  * agents that omit keys still parse.
@@ -60,6 +60,8 @@ data class SystemRecord(
     val port: String = "",
     val info: SystemInfo = SystemInfo(),
     val updated: String = "",
+    /** Names given in the web UI, compared ignoring case; null or missing before Beszel 0.22. */
+    val tags: List<String> = emptyList(),
 ) {
     val status: SystemStatus get() = SystemStatus.from(rawStatus)
 }

@@ -85,12 +85,20 @@ class ModelsTest {
     }
 
     @Test
+    fun systemsWithoutTagsParse() {
+        listOf("""{"id":"s","tags":null}""", """{"id":"s"}""", """{"id":"s","tags":[]}""").forEach {
+            assertTrue(BeszelJson.decodeFromString(SystemRecord.serializer(), it).tags.isEmpty())
+        }
+    }
+
+    @Test
     fun parsesBeszel022Fields() {
         val s = BeszelJson.decodeFromString(
             SystemRecord.serializer(),
             """{"id":"s1","status":"up","tags":["prod"],"info":{"cpu":3,"bb":3000,"bs":1000,"br":2000,"ip":41.5,"sp":null,
                "pu":[12,3,2],"cn":[8,1],"ls":1796500000,"pve":[4,2],"pvc":true,"os":4,"wf":{"wlan0":{"s":"x","a":true}}}}""",
         )
+        assertEquals(listOf("prod"), s.tags)
         assertEquals(41.5, s.info.inodesPct, 0.0)
         assertEquals(listOf(12, 3, 2), s.info.packageUpdates)
         val c = BeszelJson.decodeFromString(

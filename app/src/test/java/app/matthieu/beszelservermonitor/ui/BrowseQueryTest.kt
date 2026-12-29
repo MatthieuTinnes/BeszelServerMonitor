@@ -11,6 +11,7 @@ import app.matthieu.beszelservermonitor.ui.screens.disks.ServiceSort
 import app.matthieu.beszelservermonitor.ui.screens.disks.query
 import app.matthieu.beszelservermonitor.ui.screens.fleet.FleetFilter
 import app.matthieu.beszelservermonitor.ui.screens.fleet.FleetQuery
+import app.matthieu.beszelservermonitor.ui.screens.fleet.FleetTag
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -41,6 +42,25 @@ class BrowseQueryTest {
     fun filterKeepsOneStatus() {
         assertEquals(listOf("backup"), names(FleetQuery(filter = FleetFilter.DOWN).apply(fleet, emptyList())))
         assertEquals(listOf("db", "web"), names(FleetQuery(filter = FleetFilter.UP).apply(fleet, emptyList())))
+    }
+
+    @Test
+    fun tagsFilterAndSearchIgnoringCase() {
+        val tagged = listOf(
+            sys("a").copy(tags = listOf("Prod", "rack-10")),
+            sys("b").copy(tags = listOf("prod", "rack-2")),
+            sys("c").copy(tags = listOf("lab")),
+            sys("d"),
+        )
+        val tags = FleetTag.of(tagged)
+        // First spelling kept, numbers in numeric order.
+        assertEquals(listOf("lab" to 1, "Prod" to 2, "rack-2" to 1, "rack-10" to 1), tags.map { it.name to it.count })
+        assertEquals(listOf("a", "b"), names(FleetQuery(tags = setOf("prod")).apply(tagged, emptyList())))
+        // Several tags: a system with any of them is kept.
+        assertEquals(listOf("b", "c"), names(FleetQuery(tags = setOf("lab", "rack-2")).apply(tagged, emptyList())))
+        assertEquals(listOf("a", "b"), names(FleetQuery(text = "PROD").apply(tagged, emptyList())))
+        assertFalse(FleetQuery(tags = setOf("lab")).isDefault)
+        assertTrue(FleetTag.of(fleet).isEmpty())
     }
 
     @Test

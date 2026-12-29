@@ -78,6 +78,7 @@ class DemoHubTest {
         val systems = pb.fullList("systems", SystemRecord.serializer())
         assertEquals(setOf("up", "down", "paused"), systems.map { it.rawStatus }.toSet())
         assertTrue(systems.first { it.id == "nas" }.info.systemdLogs)
+        assertTrue(systems.all { it.tags.isNotEmpty() })
 
         ChartRange.entries.forEach { range ->
             val filter = "system='nas' && type='${range.type}'"
