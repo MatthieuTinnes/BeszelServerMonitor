@@ -328,9 +328,9 @@ private val PEAK_KINDS = setOf(ChartKind.CPU, ChartKind.DISK_IO, ChartKind.NETWO
 
 /** The screen that details what [kind] charts, if any: disks, sensors or containers. */
 private fun detailsOf(kind: ChartKind, onDisks: (Int) -> Unit, onContainers: () -> Unit): (() -> Unit)? = when (kind) {
-    ChartKind.DISK, ChartKind.DISK_IO, ChartKind.EXTRA_DISK, ChartKind.EXTRA_DISK_IO -> { { onDisks(0) } }
+    ChartKind.DISK, ChartKind.INODES, ChartKind.DISK_IO, ChartKind.EXTRA_DISK, ChartKind.EXTRA_INODES, ChartKind.EXTRA_DISK_IO -> { { onDisks(0) } }
     ChartKind.TEMPERATURE -> { { onDisks(2) } }
-    ChartKind.DOCKER_CPU, ChartKind.DOCKER_MEMORY, ChartKind.DOCKER_NETWORK -> onContainers
+    ChartKind.DOCKER_CPU, ChartKind.DOCKER_MEMORY, ChartKind.DOCKER_NETWORK, ChartKind.DOCKER_DISK_IO -> onContainers
     else -> null
 }
 
@@ -549,8 +549,8 @@ private fun Tiles(state: SystemState, selectedKey: String?, onSelect: (String) -
             add(Tile(stringResource(R.string.tile_battery), "$battery %", emptyList(), pctTile(100.0 - battery, bento, alerted("Battery")), chartKey = "battery"))
         }
     }
-    // Every chart stays reachable: those without a tile of their own (swap, I/O, containers,
-    // other disks, GPU power and VRAM) get one with their latest value.
+    // Every chart stays reachable: those without a tile of their own (swap, I/O, inodes, TCP,
+    // containers, other disks, GPU power and VRAM) get one with their latest value.
     val covered = main.mapNotNull { it.chartKey }.toSet()
     val extra = state.charts.filter { it.key !in covered }.map { chart ->
         Tile(chartTitle(chart), chart.headline(), emptyList(), neutral, chartKey = chart.key)

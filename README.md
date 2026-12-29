@@ -32,8 +32,8 @@ Get it from <a href="https://github.com/MatthieuTinnes/BeszelServerMonitor/relea
 
 - **Fleet**: every system of the hub, sorted by urgency (offline first, then the busiest), as
   tiles or as a table with chosen columns; search, filters (status and tags) and sort.
-- **System details**: live charts for CPU, memory, swap, disks and disk I/O, extra file systems,
-  network, load, temperatures, GPU and battery, from 1 hour to 30 days, with peak values.
+- **System details**: live charts for CPU, memory, swap, disks, inodes and disk I/O, extra file
+  systems, network, network errors, TCP connections, load, temperatures, GPU and battery, from 1 hour to 30 days, with peak values.
 - **Containers**: Docker and Podman containers across the fleet or per system, grouped by system
   or by stack, with health, usage, logs and details.
 - **Disks and services**: S.M.A.R.T. health and attributes, systemd services and their logs,

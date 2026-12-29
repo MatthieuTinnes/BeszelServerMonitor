@@ -149,6 +149,12 @@
     <string name="chart_extra_disks">Other disks</string>
     <string name="chart_extra_disk_io">I/O (%1$s)</string>
     <string name="chart_battery">Battery</string>
+    <string name="chart_swap_io">Swap I/O (in + out)</string>
+    <string name="chart_inodes">Inode usage</string>
+    <string name="chart_extra_inodes">Inodes, other disks</string>
+    <string name="chart_network_errors">Network errors and discards</string>
+    <string name="chart_tcp">TCP connections</string>
+    <string name="chart_docker_disk_io">Container disk I/O</string>
     <string name="chart_shown">%1$d of %2$d</string>
     <string name="chart_peaks">Max 1 min</string>
     <string name="chart_peaks_a11y">Show the 1-minute peaks instead of averages</string>
@@ -167,6 +173,13 @@
     <string name="line_load1">1 min</string>
     <string name="line_load5">5 min</string>
     <string name="line_load15">15 min</string>
+    <string name="line_errors_in">Errors received</string>
+    <string name="line_errors_out">Errors sent</string>
+    <string name="line_discards_in">Discards received</string>
+    <string name="line_discards_out">Discards sent</string>
+    <string name="line_tcp_established">Established</string>
+    <string name="line_tcp_time_wait">Time wait</string>
+    <string name="line_tcp_total">Total</string>
     <string name="chart_at">At %1$s</string>
     <string name="chart_latest">Latest values</string>
     <string name="chart_back_to_latest">Back to latest</string>

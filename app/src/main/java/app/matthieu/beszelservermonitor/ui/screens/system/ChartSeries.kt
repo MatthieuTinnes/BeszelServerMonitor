@@ -14,14 +14,14 @@ import kotlin.math.abs
 
 /** Kind of chart in the detail carousel, in display order. */
 enum class ChartKind {
-    CPU, MEMORY, SWAP, DISK, DISK_IO, NETWORK,
-    DOCKER_CPU, DOCKER_MEMORY, DOCKER_NETWORK,
+    CPU, MEMORY, SWAP, SWAP_IO, DISK, INODES, DISK_IO, NETWORK, NETWORK_ERRORS, TCP,
+    DOCKER_CPU, DOCKER_MEMORY, DOCKER_NETWORK, DOCKER_DISK_IO,
     LOAD, TEMPERATURE, GPU, GPU_POWER, GPU_VRAM,
-    EXTRA_DISK, EXTRA_DISK_IO, BATTERY,
+    EXTRA_DISK, EXTRA_INODES, EXTRA_DISK_IO, BATTERY,
 }
 
 enum class ChartUnit {
-    PERCENT, MEMORY, NET_RATE, DISK_RATE, CELSIUS, LOAD, WATTS;
+    PERCENT, MEMORY, NET_RATE, DISK_RATE, CELSIUS, LOAD, WATTS, COUNT;
 
     fun format(value: Double): String = when (this) {
         PERCENT -> Format.pct(value)
@@ -31,6 +31,7 @@ enum class ChartUnit {
         CELSIUS -> Format.temp(value)
         LOAD -> Format.decimal(value, 2)
         WATTS -> Format.decimal(value, if (value < 10) 1 else 0) + " W"
+        COUNT -> Format.decimal(value, 0)
     }
 }
 
@@ -191,8 +192,18 @@ object ChartSeries {
                 ChartUnit.MEMORY,
                 records.maxOf { it.stats.swapTotalBytes }.toFloat(),
             )
+            if (records.any { it.stats.swapIo.isNotEmpty() }) {
+                pages += page(
+                    "swap-io", ChartKind.SWAP_IO,
+                    listOf(line(R.string.line_in, "in") { it.swapIo.getOrNull(0) }, line(R.string.line_out, "out") { it.swapIo.getOrNull(1) }),
+                    ChartUnit.DISK_RATE, null, Headline.SUM,
+                )
+            }
         }
         pages += page("disk", ChartKind.DISK, listOf(line(R.string.line_used, "used") { it.diskPct }), ChartUnit.PERCENT, 100f)
+        if (records.any { it.stats.inodesPct != null }) {
+            pages += page("inodes", ChartKind.INODES, listOf(line(R.string.line_used, "used") { it.inodesPct }), ChartUnit.PERCENT, 100f)
+        }
         pages += page(
             "disk-io", ChartKind.DISK_IO,
             listOf(
@@ -209,9 +220,33 @@ object ChartSeries {
             ),
             ChartUnit.NET_RATE, null, Headline.SUM,
         )
+        if (records.any { it.stats.netErrors.isNotEmpty() }) {
+            // Every interface together, as in the web UI.
+            pages += entities(
+                "network-errors", ChartKind.NETWORK_ERRORS,
+                listOf(
+                    line(R.string.line_errors_in, "errors-in") { it.netErrorCount(1) },
+                    line(R.string.line_errors_out, "errors-out") { it.netErrorCount(0) },
+                    line(R.string.line_discards_in, "discards-in") { it.netErrorCount(3) },
+                    line(R.string.line_discards_out, "discards-out") { it.netErrorCount(2) },
+                ),
+                ChartUnit.COUNT, null, Headline.SUM,
+            )
+        }
+        if (records.any { it.stats.tcpConnections.isNotEmpty() }) {
+            pages += page(
+                "tcp", ChartKind.TCP,
+                listOf(
+                    line(R.string.line_tcp_established, "established") { it.tcpConnections.getOrNull(0) },
+                    line(R.string.line_tcp_time_wait, "time-wait") { it.tcpConnections.getOrNull(1) },
+                    line(R.string.line_tcp_total, "total") { it.tcpConnections.getOrNull(2) },
+                ),
+                ChartUnit.COUNT, null,
+            )
+        }
 
         if (containers.any { it != null }) {
-            fun perContainer(f: (ContainerStat) -> Number): List<ChartLine> =
+            fun perContainer(f: (ContainerStat) -> Number?): List<ChartLine> =
                 containers.filterNotNull().flatMap { it.keys }.distinct().sortedWith(String.CASE_INSENSITIVE_ORDER)
                     .map { name -> ChartLine(name, containers.map { c -> c?.get(name)?.let(f)?.toFloat() }) }
                     .filter { l -> l.points.any { it != null } }
@@ -223,6 +258,11 @@ object ChartSeries {
             val net = perContainer { it.netBps }
             if (net.any { l -> l.points.any { (it ?: 0f) > 0f } }) {
                 pages += entities("docker-network", ChartKind.DOCKER_NETWORK, net, ChartUnit.NET_RATE, null, Headline.SUM, DOCKER_SHOWN)
+            }
+            // Only the containers that report it: no line at all with an agent that does not.
+            val disk = perContainer { it.diskBps }
+            if (disk.isNotEmpty()) {
+                pages += entities("docker-disk-io", ChartKind.DOCKER_DISK_IO, disk, ChartUnit.DISK_RATE, null, Headline.SUM, DOCKER_SHOWN)
             }
         }
 
@@ -274,6 +314,15 @@ object ChartSeries {
                 mounts.map { name -> ChartLine(name, series { it.extraFs[name]?.pct }) },
                 ChartUnit.PERCENT, 100f, Headline.MAX,
             )
+            // Some file systems, such as btrfs, have no inode count.
+            val withInodes = mounts.filter { name -> records.any { it.stats.extraFs[name]?.inodesPct != null } }
+            if (withInodes.isNotEmpty()) {
+                pages += entities(
+                    "extra-inodes", ChartKind.EXTRA_INODES,
+                    withInodes.map { name -> ChartLine(name, series { it.extraFs[name]?.inodesPct }) },
+                    ChartUnit.PERCENT, 100f, Headline.MAX,
+                )
+            }
             mounts.forEach { name ->
                 pages += page(
                     "extra-disk-io:$name", ChartKind.EXTRA_DISK_IO,

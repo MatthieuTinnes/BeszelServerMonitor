@@ -179,6 +179,16 @@ data class SystemStats(
     @SerialName("mem") val memBytes: List<Long> = emptyList(),
     /** [total, used] bytes */
     @SerialName("swap") val swapBytes: List<Long> = emptyList(),
+    // Since Beszel 0.22; missing before, and when the agent's OS does not report them.
+    /** Inodes of the root file system. */
+    @SerialName("it") val inodesTotal: Double = 0.0,
+    @SerialName("iu") val inodesUsed: Double = 0.0,
+    /** TCP sockets: [established, time wait, total] */
+    @SerialName("tcp") val tcpConnections: List<Long> = emptyList(),
+    /** [in, out] bytes per second; zeros are a real reading */
+    @SerialName("swio") val swapIo: List<Long> = emptyList(),
+    /** By interface, counts since the previous point: [errors sent, errors received, discards sent, discards received] */
+    @SerialName("nie") val netErrors: Map<String, List<Long>> = emptyMap(),
 ) {
     val memTotalBytes: Long get() = memBytes.getOrNull(0) ?: gb(memGb)
     val memUsedBytes: Long get() = memBytes.getOrNull(1) ?: gb(memUsedGb)
@@ -188,6 +198,7 @@ data class SystemStats(
     val netRecvBps: Long get() = bandwidth.getOrNull(1) ?: mb(netRecvMb)
     val diskReadBps: Long get() = diskIo.getOrNull(0) ?: mb(diskReadMb)
     val diskWriteBps: Long get() = diskIo.getOrNull(1) ?: mb(diskWriteMb)
+    val inodesPct: Double? get() = if (inodesTotal > 0) inodesUsed / inodesTotal * 100 else null
     val maxTemperature: Double? get() = temperatures.values.maxOrNull()
 
     // Peaks of a longer aggregate; equal to the averages when the hub sent none.
@@ -197,6 +208,10 @@ data class SystemStats(
     val diskReadPeakBps: Long get() = diskIoMax.getOrNull(0) ?: diskReadMaxMb?.let(this::mb) ?: diskReadBps
     val diskWritePeakBps: Long get() = diskIoMax.getOrNull(1) ?: diskWriteMaxMb?.let(this::mb) ?: diskWriteBps
     val batteryPct: Int? get() = battery.getOrNull(0)
+
+    /** The [index] count of [netErrors] over every interface, or null when there is none. */
+    fun netErrorCount(index: Int): Long? =
+        if (netErrors.isEmpty()) null else netErrors.values.sumOf { it.getOrNull(index) ?: 0L }
 
     private fun gb(v: Double) = (v * 1024 * 1024 * 1024).toLong()
     private fun mb(v: Double) = (v * 1024 * 1024).toLong()
@@ -215,7 +230,10 @@ data class FsStats(
     @SerialName("wb") val writeBytes: Long? = null,
     @SerialName("rbm") val readMaxBytes: Long? = null,
     @SerialName("wbm") val writeMaxBytes: Long? = null,
+    @SerialName("it") val inodesTotal: Double = 0.0,
+    @SerialName("iu") val inodesUsed: Double = 0.0,
 ) {
+    val inodesPct: Double? get() = if (inodesTotal > 0) inodesUsed / inodesTotal * 100 else null
     val pct: Double get() = if (totalGb > 0) usedGb / totalGb * 100 else 0.0
     val readBps: Long get() = readBytes ?: mb(readMb)
     val writeBps: Long get() = writeBytes ?: mb(writeMb)
@@ -252,7 +270,10 @@ data class ContainerStat(
     @SerialName("nr") val netRecvMb: Double = 0.0,
     /** [sent, received] bytes per second */
     @SerialName("b") val bandwidth: List<Long> = emptyList(),
+    /** [read, write] bytes per second; missing when not reported */
+    @SerialName("d") val diskIo: List<Long> = emptyList(),
 ) {
+    val diskBps: Long? get() = if (diskIo.size >= 2) diskIo[0] + diskIo[1] else null
     val netBps: Long
         get() = if (bandwidth.size >= 2) bandwidth[0] + bandwidth[1] else ((netSentMb + netRecvMb) * 1024 * 1024).toLong()
 }
@@ -286,6 +307,11 @@ data class ContainerRecord(
     val updatable: Boolean = false,
     /** Swarm stack or Compose project; empty for a lone container and before Beszel 0.22. */
     val stack: String = "",
+    /** False when the agent does not report disk I/O: [diskRead] and [diskWrite] then mean nothing. */
+    val diskIo: Boolean = false,
+    /** Bytes per second */
+    val diskRead: Double = 0.0,
+    val diskWrite: Double = 0.0,
 ) {
     val health: ContainerHealth get() = ContainerHealth.from(rawHealth)
 

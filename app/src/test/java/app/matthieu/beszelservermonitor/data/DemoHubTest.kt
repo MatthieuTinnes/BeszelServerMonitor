@@ -7,6 +7,7 @@ import app.matthieu.beszelservermonitor.data.model.AlertRecord
 import app.matthieu.beszelservermonitor.data.model.AuthResponse
 import app.matthieu.beszelservermonitor.data.model.ContainerInfoResponse
 import app.matthieu.beszelservermonitor.data.model.ContainerRecord
+import app.matthieu.beszelservermonitor.data.model.ContainerStatsRecord
 import app.matthieu.beszelservermonitor.data.model.LogsResponse
 import app.matthieu.beszelservermonitor.data.model.SmartAttributes
 import app.matthieu.beszelservermonitor.data.model.SmartDeviceRecord
@@ -16,6 +17,8 @@ import app.matthieu.beszelservermonitor.data.model.SystemdServiceRecord
 import app.matthieu.beszelservermonitor.data.remote.HubException
 import app.matthieu.beszelservermonitor.data.remote.PocketBaseClient
 import app.matthieu.beszelservermonitor.data.remote.RealtimeClient
+import app.matthieu.beszelservermonitor.ui.screens.system.ChartKind
+import app.matthieu.beszelservermonitor.ui.screens.system.ChartSeries
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -84,6 +87,16 @@ class DemoHubTest {
             val filter = "system='nas' && type='${range.type}'"
             assertTrue(pb.fullList("system_stats", StatsRecord.serializer(), filter).size > 20)
         }
+
+        // The nas shows every kind of chart but the GPU and battery ones.
+        val nas = "system='nas' && type='1m'"
+        val charts = ChartSeries.build(
+            pb.fullList("system_stats", StatsRecord.serializer(), nas),
+            pb.fullList("container_stats", ContainerStatsRecord.serializer(), nas),
+            ChartRange.H1,
+        ).map { it.kind }.toSet()
+        val absent = setOf(ChartKind.GPU, ChartKind.GPU_POWER, ChartKind.GPU_VRAM, ChartKind.BATTERY)
+        assertEquals(ChartKind.entries.toSet() - absent, charts)
 
         val container = pb.fullList("containers", ContainerRecord.serializer()).first()
         val query = mapOf("system" to container.system, "container" to container.id)

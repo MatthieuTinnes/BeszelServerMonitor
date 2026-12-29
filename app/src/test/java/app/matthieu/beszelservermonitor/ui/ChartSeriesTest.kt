@@ -113,6 +113,38 @@ class ChartSeriesTest {
     }
 
     @Test
+    fun beszel022PagesFollowTheData() {
+        val stats = BeszelJson.decodeFromString(
+            SystemStats.serializer(),
+            """{"cpu":1,"swap":[4000,1000],"swio":[0,0],"it":200,"iu":50,"tcp":[12,3,20],
+                "nie":{"eth0":[1,2,3,4],"wlan0":[10,20,30,40]},
+                "efs":{"/data":{"d":10,"du":5,"it":100,"iu":90},"/btrfs":{"d":10,"du":5}}}""",
+        )
+        val docker = listOf(
+            BeszelJson.decodeFromString(
+                ContainerStatsRecord.serializer(),
+                """{"created":"2026-12-05 10:00:01.000Z","stats":[{"n":"web","c":1,"m":2,"d":[100,20]},{"n":"old","c":1,"m":2}]}""",
+            ),
+        )
+        val pages = build(stats, SystemStats(cpu = 2.0), docker = docker)
+        assertEquals(listOf(25f, null), pages.of(ChartKind.INODES).series[0])
+        // Zeros are a reading: the page exists.
+        assertEquals(listOf(listOf(0f, null), listOf(0f, null)), pages.of(ChartKind.SWAP_IO).series)
+        assertEquals(listOf(12f, 3f, 20f), pages.of(ChartKind.TCP).series.map { it[0] })
+        val errors = pages.of(ChartKind.NETWORK_ERRORS)
+        assertEquals(listOf("errors-in" to 22f, "errors-out" to 11f, "discards-in" to 44f, "discards-out" to 33f), errors.lines.map { it.label to it.points[0] })
+        assertEquals("110", errors.headline())
+        // Only the disks and containers that report the value have a line.
+        assertEquals(listOf("/data" to 90f), pages.of(ChartKind.EXTRA_INODES).lines.map { it.label to it.points[0] })
+        assertEquals(listOf("web" to 120f), pages.of(ChartKind.DOCKER_DISK_IO).lines.map { it.label to it.points[0] })
+
+        // An older hub sends none of these, and swap I/O means nothing without swap.
+        val old = build(SystemStats(cpu = 1.0, extraFs = mapOf("/data" to FsStats(totalGb = 1.0))), SystemStats(swapIo = listOf(1, 1)), docker = listOf(ContainerStatsRecord("2026-12-05 10:00:01.000Z", listOf(ContainerStat("web")))))
+        val new = setOf(ChartKind.SWAP_IO, ChartKind.INODES, ChartKind.NETWORK_ERRORS, ChartKind.TCP, ChartKind.EXTRA_INODES, ChartKind.DOCKER_DISK_IO)
+        assertTrue(old.none { it.kind in new })
+    }
+
+    @Test
     fun scrubbingPicksTheNearestPointAndSkipsGaps() {
         // 10:00, 10:01, gap, 10:05 → points 0, 1, null, 3
         val records = listOf(at(0, SystemStats(cpu = 10.0)), at(1, SystemStats(cpu = 20.0)), at(5, SystemStats(cpu = 30.0)))

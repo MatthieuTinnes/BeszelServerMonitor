@@ -113,5 +113,8 @@ class ModelsTest {
         )
         assertEquals(1_048_576.0, c.net, 0.0)
         assertEquals("web", c.stack)
+        assertTrue(c.diskIo)
+        assertEquals(10.0, c.diskRead, 0.0)
+        assertFalse(ContainerRecord(id = "old").diskIo)
     }
 }

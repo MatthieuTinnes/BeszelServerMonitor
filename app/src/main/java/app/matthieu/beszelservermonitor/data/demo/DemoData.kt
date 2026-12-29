@@ -118,6 +118,8 @@ internal object DemoData {
         /** Compose project or Swarm stack. */
         val stack: String = "",
     ) {
+        /** Usual [read, write] bytes per second. */
+        val disk: Pair<Long, Long> get() = (cpu * 22_000).roundToLong() to (memory * 90).roundToLong()
         val running: Boolean get() = status.startsWith("Up")
         val problem: Boolean get() = health == 3
 
@@ -138,6 +140,9 @@ internal object DemoData {
             put("updated", System.currentTimeMillis())
             put("updatable", updatable)
             put("stack", stack)
+            put("diskIo", true)
+            put("diskRead", (disk.first * (1 + 0.4 * w)).roundToLong())
+            put("diskWrite", (disk.second * (1 - 0.4 * w)).roundToLong())
         }
     }
 
@@ -229,6 +234,8 @@ internal object DemoData {
 
     const val MIB = 1_048_576L
     const val GIB = 1_073_741_824L
+    /** Inodes of a root file system. */
+    const val INODES = 122_101_760L
     val PB_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC)
     val LOG_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneOffset.UTC)
 
@@ -428,14 +435,28 @@ internal object DemoData {
                     }
                     if (sys.swap != null) {
                         putJsonArray("swap") { add(4 * GIB); add((4 * GIB * sys.swap / 100 * (1 + 0.15 * w)).roundToLong()) }
+                        putJsonArray("swio") { add(rate((sys.swap * 900).roundToLong(), w)); add(rate((sys.swap * 1_600).roundToLong(), -w)) }
                     }
                     put("d", 1_800.0)
                     put("du", round1(1_800 * sys.disk / 100))
                     put("dp", sys.disk)
+                    put("it", INODES)
+                    put("iu", (INODES * sys.disk * 0.45 / 100).roundToLong())
                     putJsonArray("dio") { add(rate(4_000_000, w)); add(rate(1_600_000, -w)) }
                     putJsonArray("diom") { add(rate(12_000_000, w)); add(rate(5_200_000, -w)) }
                     putJsonArray("b") { add(rate(bw / 3, -w)); add(rate(bw, w)) }
                     putJsonArray("bm") { add(rate(bw, -w)); add(rate(bw * 3, w)) }
+                    // A clean link most of the time, with a few discards on the busiest ones.
+                    putJsonObject("nie") {
+                        putJsonArray("eth0") { add(0); add(if (i % 23 == 5) 2 else 0); add(0); add(if (bw > 5_000_000 && i % 9 == 4) 5 + i % 4 else 0) }
+                    }
+                    val established = (18 + bw / 60_000) * (1 + 0.2 * w)
+                    val timeWait = (6 + bw / 150_000) * (1 - 0.5 * w)
+                    putJsonArray("tcp") {
+                        add(established.roundToLong())
+                        add(timeWait.roundToLong())
+                        add((established + timeWait).roundToLong() + 14)
+                    }
                     putJsonArray("la") { add(round1(cpu / 22)); add(round1(sys.cpu / 26)); add(round1(sys.cpu / 30)) }
                     if (sys.temp > 0) {
                         putJsonObject("t") {
@@ -459,10 +480,12 @@ internal object DemoData {
                         putJsonObject("efs") {
                             putJsonObject("/mnt/tank") {
                                 put("d", 14_900.0); put("du", 10_430.0)
+                                put("it", 4 * INODES); put("iu", (0.42 * 4 * INODES).roundToLong())
                                 put("rb", rate(9_000_000, w)); put("wb", rate(2_000_000, -w))
                             }
                             putJsonObject("/mnt/backup") {
                                 put("d", 7_450.0); put("du", 4_980.0)
+                                put("it", 2 * INODES); put("iu", (0.07 * 2 * INODES).roundToLong())
                                 put("rb", rate(300_000, w)); put("wb", rate(1_200_000, w))
                             }
                         }
@@ -487,6 +510,7 @@ internal object DemoData {
                                 put("c", round2(max(0.05, c.cpu * (1 + 0.5 * w))))
                                 put("m", round1(c.memory * (1 + 0.08 * w)))
                                 putJsonArray("b") { add(rate((c.net * 300_000).roundToLong(), w)); add(rate((c.net * 700_000).roundToLong(), -w)) }
+                                putJsonArray("d") { add(rate(c.disk.first, w)); add(rate(c.disk.second, -w)) }
                             },
                         )
                     }
