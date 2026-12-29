@@ -1,0 +1,7 @@
+Features
+- Support Beszel 0.22 tags, stacks, charts, reboots and Proxmox (#24)
+Fixes
+- Support Beszel 0.22 alerts, containers and units (#23)
+Other
+- Update readme (#22)
+- Latest hub version tested is Beszel 0.22.0 (#25)
