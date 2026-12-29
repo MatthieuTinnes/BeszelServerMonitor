@@ -1,5 +1,6 @@
 package app.matthieu.beszelservermonitor.data.model
 
+import kotlin.math.abs
 import kotlin.math.roundToLong
 
 /**
@@ -8,24 +9,32 @@ import kotlin.math.roundToLong
  * [value] is the threshold, between [min] and [max] by [step]; [duration] is the number of
  * minutes the average must stay past it (1–60). [below] alerts fire when the value drops under
  * the threshold. [since] is the first hub version that accepts the name.
+ *
+ * [sliderMax] is where the slider usually ends, for kinds whose [max] would make it too coarse.
+ * [choices] are the only values of kinds whose value is an option rather than a threshold.
  */
 data class AlertSpec(
     val name: String,
     val unit: String = "",
     val min: Double = 1.0,
     val max: Double = 99.0,
+    val sliderMax: Double = max,
     val step: Double = 1.0,
     val defaultValue: Double = 80.0,
     val hasThreshold: Boolean = true,
     val hasDuration: Boolean = true,
     val below: Boolean = false,
+    val choices: List<Double> = emptyList(),
     val since: HubVersion = HubVersion.ZERO,
 ) {
+    /** False for kinds whose value means nothing to the hub. */
+    val hasValue: Boolean get() = hasThreshold || choices.isNotEmpty()
     val decimals: Int get() = if (step < 1.0) 1 else 0
     val defaultDuration: Int get() = if (hasDuration) DEFAULT_DURATION else 0
 
     /** Clamps [v] to the range and rounds it to the step, as the web UI's inputs do. */
     fun clamp(v: Double): Double {
+        if (choices.isNotEmpty()) return choices.minBy { abs(it - v) }
         val steps = ((v - min) / step).roundToLong()
         val rounded = min + steps * step
         // Avoid 0.30000000000000004-style values in what we send to the hub.
@@ -41,6 +50,7 @@ data class AlertSpec(
         fun clampDuration(minutes: Int): Int = minutes.coerceIn(MIN_DURATION, MAX_DURATION)
 
         private val V0_19 = HubVersion(0, 19, 0)
+        private val V0_22 = HubVersion(0, 22, 0)
 
         /** Every kind, in the web UI's order. */
         val ALL: List<AlertSpec> = listOf(
@@ -50,7 +60,8 @@ data class AlertSpec(
             AlertSpec("CPUSteal", unit = "%", since = V0_19),
             AlertSpec("Memory", unit = "%"),
             AlertSpec("Disk", unit = "%"),
-            AlertSpec("Bandwidth", unit = "MB/s", max = 250.0),
+            AlertSpec("Inodes", unit = "%", since = V0_22),
+            AlertSpec("Bandwidth", unit = "MB/s", max = 5_000.0, sliderMax = 250.0),
             AlertSpec(
                 "NetworkMonitorLoss", unit = "%", min = 0.0, max = 99.9, step = 0.1, defaultValue = 5.0,
                 hasDuration = false, since = HubVersion(0, 20, 0),
@@ -61,12 +72,18 @@ data class AlertSpec(
             ),
             AlertSpec("GPU", unit = "%"),
             AlertSpec("Temperature", unit = "°C"),
-            AlertSpec("LoadAvg1", min = 0.1, max = 100.0, step = 0.1, defaultValue = 10.0),
-            AlertSpec("LoadAvg5", min = 0.1, max = 100.0, step = 0.1, defaultValue = 10.0),
-            AlertSpec("LoadAvg15", min = 0.1, max = 100.0, step = 0.1, defaultValue = 10.0),
+            AlertSpec("LoadAvg1", min = 0.1, max = 1_000.0, sliderMax = 100.0, step = 0.1, defaultValue = 10.0),
+            AlertSpec("LoadAvg5", min = 0.1, max = 1_000.0, sliderMax = 100.0, step = 0.1, defaultValue = 10.0),
+            AlertSpec("LoadAvg15", min = 0.1, max = 1_000.0, sliderMax = 100.0, step = 0.1, defaultValue = 10.0),
             AlertSpec("Battery", unit = "%", defaultValue = 20.0, below = true),
             AlertSpec("ContainerHealth", hasThreshold = false, defaultValue = 0.0, since = V0_19),
+            // Which updates count: 0 all, 1 security only, 2 all but security.
+            AlertSpec(
+                "PackageUpdates", hasThreshold = false, hasDuration = false, defaultValue = 0.0,
+                choices = listOf(0.0, 1.0, 2.0), since = V0_22,
+            ),
             AlertSpec("SystemdFailed", hasThreshold = false, hasDuration = false, defaultValue = 0.0, since = V0_19),
+            AlertSpec("Reboot", hasThreshold = false, hasDuration = false, defaultValue = 0.0, since = V0_22),
         )
 
         private val byName = ALL.associateBy { it.name }

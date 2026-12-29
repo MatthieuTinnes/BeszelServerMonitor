@@ -108,7 +108,7 @@
     </plurals>
     <string name="containers_all_healthy">Tous sains</string>
     <string name="container_unhealthy_name">%1$s unhealthy</string>
-    <string name="container_stopped_name">%1$s arrêté</string>
+    <string name="container_failed_name">%1$s en erreur</string>
 
     <string name="system_info">Informations système</string>
     <string name="system_cores">%1$d c</string>
@@ -198,6 +198,8 @@
     <string name="info_uptime">Allumé depuis</string>
     <string name="info_agent">Agent</string>
     <string name="info_updates">Mises à jour paquets</string>
+    <string name="info_updates_security">%1$d de sécurité</string>
+    <string name="info_updates_phased">%1$d en déploiement progressif</string>
 
     <string name="disks_title">Disques et services</string>
     <string name="disks_tab_disks">Disques</string>
@@ -255,6 +257,8 @@
     <string name="containers_stopped">arrêtés</string>
     <string name="containers_unhealthy_one">unhealthy</string>
     <string name="containers_stopped_one">arrêté</string>
+    <string name="containers_paused_one">en pause</string>
+    <string name="containers_failed_one">en erreur</string>
     <string name="containers_starting">démarrage</string>
     <string name="containers_search">Rechercher nom, image, port…</string>
     <string name="container_cpu">CPU %1$s</string>
@@ -293,6 +297,7 @@
     <string name="alert_cpu">CPU</string>
     <string name="alert_memory">mémoire</string>
     <string name="alert_disk">disque</string>
+    <string name="alert_inodes">inodes</string>
     <string name="alert_temperature">température</string>
     <string name="alert_bandwidth">bande passante</string>
     <string name="alert_gpu">GPU</string>
@@ -387,12 +392,15 @@
     <string name="alert_netmon_cert">expiration du certificat</string>
     <string name="alert_container_health">santé des conteneurs</string>
     <string name="alert_systemd_failed">services en échec</string>
+    <string name="alert_package_updates">mises à jour de paquets</string>
+    <string name="alert_reboot">redémarrage</string>
     <string name="alert_title_status">Statut</string>
     <string name="alert_title_cpu">Utilisation CPU</string>
     <string name="alert_title_cpu_iowait">Attente E/S CPU</string>
     <string name="alert_title_cpu_steal">Vol CPU (steal)</string>
     <string name="alert_title_memory">Utilisation mémoire</string>
     <string name="alert_title_disk">Utilisation disque</string>
+    <string name="alert_title_inodes">Utilisation des inodes</string>
     <string name="alert_title_temperature">Température</string>
     <string name="alert_title_bandwidth">Bande passante</string>
     <string name="alert_title_netmon_loss">Perte réseau (moniteur)</string>
@@ -404,12 +412,15 @@
     <string name="alert_title_battery">Batterie</string>
     <string name="alert_title_container_health">Santé des conteneurs</string>
     <string name="alert_title_systemd_failed">Services en échec</string>
+    <string name="alert_title_package_updates">Mises à jour de paquets</string>
+    <string name="alert_title_reboot">Redémarrage</string>
     <string name="alert_desc_status">Se déclenche quand le système passe hors ligne ou revient</string>
     <string name="alert_desc_cpu">Se déclenche quand l’utilisation CPU dépasse un seuil</string>
     <string name="alert_desc_cpu_iowait">Se déclenche quand l’attente E/S du CPU dépasse un seuil</string>
     <string name="alert_desc_cpu_steal">Se déclenche quand le temps volé au CPU dépasse un seuil</string>
     <string name="alert_desc_memory">Se déclenche quand l’utilisation mémoire dépasse un seuil</string>
     <string name="alert_desc_disk">Se déclenche quand l’un des disques dépasse un seuil</string>
+    <string name="alert_desc_inodes">Se déclenche quand les inodes de l’un des systèmes de fichiers dépassent un seuil</string>
     <string name="alert_desc_temperature">Se déclenche quand l’un des capteurs dépasse un seuil</string>
     <string name="alert_desc_bandwidth">Se déclenche quand l’envoi + la réception dépassent un seuil</string>
     <string name="alert_desc_netmon_loss">Se déclenche quand la perte sur une heure dépasse un seuil</string>
@@ -421,6 +432,11 @@
     <string name="alert_desc_battery">Se déclenche quand la charge de la batterie passe sous un seuil</string>
     <string name="alert_desc_container_health">Se déclenche quand le health check d’un conteneur le signale en échec</string>
     <string name="alert_desc_systemd_failed">Se déclenche quand un service systemd passe en échec</string>
+    <string name="alert_desc_package_updates">Se déclenche quand des mises à jour de paquets sont disponibles. Seuls apt, dnf et zypper distinguent celles de sécurité.</string>
+    <string name="alert_desc_reboot">Envoyée par le hub quand le système redémarre ; cette app ne la notifie pas</string>
+    <string name="alert_updates_all">Normales et sécurité</string>
+    <string name="alert_updates_security">Sécurité seulement</string>
+    <string name="alert_updates_normal">Normales seulement</string>
     <string name="alert_editor_open">Modifier les alertes</string>
     <string name="alert_editor_title_system">Alertes : %1$s</string>
     <string name="alert_editor_title_all">Alertes : tous les systèmes</string>

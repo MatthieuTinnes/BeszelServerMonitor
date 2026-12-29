@@ -145,8 +145,6 @@ class ContainersViewModel(private val repo: BeszelRepository, private val system
     }.getOrDefault(raw)
 }
 
-private fun ContainerRecord.isProblem() = health == ContainerHealth.UNHEALTHY || !isRunning
-
 @Composable
 fun ContainersScreen(systemId: String?, onBack: (() -> Unit)?) {
     val vm = appViewModel { ContainersViewModel(it.repository, systemId) }
@@ -162,9 +160,9 @@ fun ContainersScreen(systemId: String?, onBack: (() -> Unit)?) {
     val groups = filtered
         .groupBy { it.system }
         .toList()
-        .sortedWith(compareByDescending<Pair<String, List<ContainerRecord>>> { (_, list) -> list.any { it.isProblem() } }.thenBy { (id, _) -> state.systems[id]?.name?.lowercase() ?: id })
+        .sortedWith(compareByDescending<Pair<String, List<ContainerRecord>>> { (_, list) -> list.any { it.hasProblem } }.thenBy { (id, _) -> state.systems[id]?.name?.lowercase() ?: id })
 
-    val healthy = state.containers.count { !it.isProblem() }
+    val healthy = state.containers.count { it.isRunning && !it.hasProblem }
     val unhealthy = state.containers.count { it.health == ContainerHealth.UNHEALTHY }
     val stopped = state.containers.count { !it.isRunning }
 
@@ -208,12 +206,12 @@ fun ContainersScreen(systemId: String?, onBack: (() -> Unit)?) {
                                 Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp),
                             )
                         }
-                        val sorted = containers.sortedWith(compareByDescending<ContainerRecord> { it.isProblem() }.thenByDescending { it.memory })
+                        val sorted = containers.sortedWith(compareByDescending<ContainerRecord> { it.hasProblem }.thenByDescending { it.memory })
                         items(sorted, key = { "${it.system}/${it.id}" }) { c ->
                             val key = "${c.system}/${c.id}"
                             ContainerCard(
                                 c,
-                                expanded = expanded == key || (expanded == null && c.isProblem() && c == sorted.first()),
+                                expanded = expanded == key || (expanded == null && c.hasProblem && c == sorted.first()),
                                 onToggle = { expanded = if (expanded == key) "" else key },
                                 onLogs = { vm.openLogs(c) },
                                 onDetails = { vm.openDetails(c) },
@@ -240,8 +238,10 @@ private fun Counter(count: Int, label: String, bg: androidx.compose.ui.graphics.
 @Composable
 private fun ContainerCard(c: ContainerRecord, expanded: Boolean, onToggle: () -> Unit, onLogs: () -> Unit, onDetails: () -> Unit) {
     val bento = LocalBento.current
-    val problem = c.health == ContainerHealth.UNHEALTHY
+    val problem = c.hasProblem
     val (dot, badge) = when {
+        c.isCrashed -> bento.down to stringResource(R.string.containers_failed_one)
+        c.isPaused -> bento.idle to stringResource(R.string.containers_paused_one)
         !c.isRunning -> bento.idle to stringResource(R.string.containers_stopped_one)
         c.health == ContainerHealth.UNHEALTHY -> bento.down to stringResource(R.string.containers_unhealthy_one)
         c.health == ContainerHealth.STARTING -> bento.warn to stringResource(R.string.containers_starting)
@@ -277,9 +277,9 @@ private fun ContainerCard(c: ContainerRecord, expanded: Boolean, onToggle: () ->
             Spacer(Modifier.height(10.dp))
             MetaText(
                 listOfNotNull(
-                    stringResource(R.string.container_cpu, Format.pct(c.cpu)),
-                    stringResource(R.string.container_ram, Format.megabytes(c.memory)),
-                    c.net.takeIf { it > 0 }?.let { "⇅ " + Format.netRate((it * 1024 * 1024).toLong()) },
+                    stringResource(R.string.container_cpu, Format.pct(c.cpu)).takeIf { c.isRunning },
+                    stringResource(R.string.container_ram, Format.megabytes(c.memory)).takeIf { c.isRunning },
+                    c.net.takeIf { it > 0 }?.let { "⇅ " + Format.netRate(it.toLong()) },
                     c.status.ifBlank { null },
                 ),
                 style = BentoType.small,

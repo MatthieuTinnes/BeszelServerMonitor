@@ -39,19 +39,25 @@ object Format {
 
     fun decimal(value: Double, digits: Int = 1): String = String.format(locale, "%.${digits}f", value)
 
-    /** 1 536 → "1.5 KB"; binary units like the web UI. */
-    fun bytes(bytes: Double): String {
-        val units = listOf("B", "KB", "MB", "GB", "TB", "PB")
-        var v = abs(bytes)
-        var i = 0
-        while (v >= 1024 && i < units.lastIndex) {
-            v /= 1024; i++
-        }
-        val digits = if (i == 0 || v >= 100) 0 else 1
-        return "${decimal(if (bytes < 0) -v else v, digits)} ${units[i]}"
-    }
+    /** Storage and throughput: 1 500 → "1.5 KB"; decimal units like the web UI since Beszel 0.22. */
+    fun bytes(bytes: Double): String = scaled(bytes, 1000, listOf("B", "KB", "MB", "GB", "TB", "PB"))
 
     fun bytes(bytes: Long): String = bytes(bytes.toDouble())
+
+    /** RAM, swap and VRAM: 1 536 → "1.5 KiB"; binary units like the web UI. */
+    fun memory(bytes: Double): String = scaled(bytes, 1024, listOf("B", "KiB", "MiB", "GiB", "TiB", "PiB"))
+
+    fun memory(bytes: Long): String = memory(bytes.toDouble())
+
+    private fun scaled(value: Double, base: Int, units: List<String>): String {
+        var v = abs(value)
+        var i = 0
+        while (v >= base && i < units.lastIndex) {
+            v /= base; i++
+        }
+        val digits = if (i == 0 || v >= 100) 0 else 1
+        return "${decimal(if (value < 0) -v else v, digits)} ${units[i]}"
+    }
 
     fun rate(bytesPerSec: Long, unit: RateUnit = RateUnit.BYTES): String = when (unit) {
         RateUnit.BYTES -> bytes(bytesPerSec) + "/s"
@@ -65,18 +71,10 @@ object Format {
     fun diskRate(bytesPerSec: Long): String = rate(bytesPerSec, units.disk)
 
     /** 1 500 000 bits/s → "1.5 Mbps"; decimal units like the web UI. */
-    private fun bits(bitsPerSec: Double): String {
-        val units = listOf("bps", "Kbps", "Mbps", "Gbps", "Tbps")
-        var v = abs(bitsPerSec)
-        var i = 0
-        while (v >= 1000 && i < units.lastIndex) {
-            v /= 1000; i++
-        }
-        val digits = if (i == 0 || v >= 100) 0 else 1
-        return "${decimal(if (bitsPerSec < 0) -v else v, digits)} ${units[i]}"
-    }
+    private fun bits(bitsPerSec: Double): String = scaled(bitsPerSec, 1000, listOf("bps", "Kbps", "Mbps", "Gbps", "Tbps"))
 
-    fun megabytes(mb: Double): String = bytes(mb * 1024 * 1024)
+    /** Container memory, which the hub stores in units of 1024 × 1024 bytes. */
+    fun megabytes(mb: Double): String = memory(mb * 1024 * 1024)
 
     fun uptime(seconds: Long): String {
         val days = seconds / 86_400

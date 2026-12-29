@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.matthieu.beszelservermonitor.R
 import app.matthieu.beszelservermonitor.data.model.AlertSpec
+import app.matthieu.beszelservermonitor.ui.alertChoiceLabel
 import app.matthieu.beszelservermonitor.ui.alertDescription
 import app.matthieu.beszelservermonitor.ui.alertThreshold
 import app.matthieu.beszelservermonitor.ui.alertTitle
@@ -252,7 +253,19 @@ private fun AlertKindCard(spec: AlertSpec, editor: AlertEditor, all: Boolean, on
             )
         }
         if (draft.enabled) {
+            if (spec.choices.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                ChipRow(
+                    spec.choices.map { stringResource(alertChoiceLabel(it)) },
+                    // The hub reads any other value as the first choice.
+                    spec.choices.indexOf(draft.value).coerceAtLeast(0),
+                    { editor.edit(spec, value = spec.choices[it], commit = true) },
+                )
+            }
             if (spec.hasThreshold) {
+                // Past its usual end, the slider covers the whole range and stays so while the sheet is open.
+                var wide by remember(editor.target) { mutableStateOf(false) }
+                if (draft.value > spec.sliderMax) wide = true
                 Spacer(Modifier.height(8.dp))
                 ValueControl(
                     label = stringResource(
@@ -264,7 +277,8 @@ private fun AlertKindCard(spec: AlertSpec, editor: AlertEditor, all: Boolean, on
                     ),
                     valueText = alertThreshold(spec.name, draft.value),
                     value = draft.value,
-                    range = spec.min..spec.max,
+                    range = spec.min..(if (wide) spec.max else spec.sliderMax),
+                    max = spec.max,
                     step = spec.step,
                     a11yName = title,
                     onChange = { v, delay -> editor.edit(spec, value = v, commit = delay != null, delayMs = delay ?: 0) },
@@ -278,6 +292,7 @@ private fun AlertKindCard(spec: AlertSpec, editor: AlertEditor, all: Boolean, on
                     valueText = stringResource(R.string.alert_editor_minutes, draft.minutes),
                     value = draft.minutes.toDouble(),
                     range = AlertSpec.MIN_DURATION.toDouble()..AlertSpec.MAX_DURATION.toDouble(),
+                    max = AlertSpec.MAX_DURATION.toDouble(),
                     step = 1.0,
                     a11yName = stringResource(R.string.alert_editor_duration_a11y, title),
                     onChange = { v, delay -> editor.edit(spec, minutes = Math.round(v).toInt(), commit = delay != null, delayMs = delay ?: 0) },
@@ -291,6 +306,7 @@ private fun AlertKindCard(spec: AlertSpec, editor: AlertEditor, all: Boolean, on
 /**
  * A label, a value with − / + steppers and a slider. [onChange] gets the new value and, when it
  * should be sent, the pause before sending (steppers); a slider sends through [onFinish] on release.
+ * The steppers go up to [max], which may be past the end of the slider's [range].
  */
 @Composable
 private fun ValueControl(
@@ -298,6 +314,7 @@ private fun ValueControl(
     valueText: String,
     value: Double,
     range: ClosedFloatingPointRange<Double>,
+    max: Double,
     step: Double,
     a11yName: String,
     onChange: (value: Double, sendAfterMs: Long?) -> Unit,
@@ -316,7 +333,7 @@ private fun ValueControl(
             textAlign = TextAlign.Center,
             modifier = Modifier.widthIn(min = 72.dp),
         )
-        StepButton(BentoIcons.Plus, stringResource(R.string.action_increase, a11yName), value < range.endInclusive) {
+        StepButton(BentoIcons.Plus, stringResource(R.string.action_increase, a11yName), value < max) {
             onChange(value + step, STEPPER_DEBOUNCE_MS)
         }
     }

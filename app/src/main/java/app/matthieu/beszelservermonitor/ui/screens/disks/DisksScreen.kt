@@ -417,7 +417,7 @@ private fun ServicesTab(
                 MetaText(
                     listOfNotNull(
                         s.cpu.takeIf { it > 0 }?.let { Format.pct(it) },
-                        s.memory.takeIf { it > 0 }?.let { Format.bytes(it) },
+                        s.memory.takeIf { it > 0 }?.let { Format.memory(it) },
                     ),
                     style = BentoType.small,
                     color = bento.mute,

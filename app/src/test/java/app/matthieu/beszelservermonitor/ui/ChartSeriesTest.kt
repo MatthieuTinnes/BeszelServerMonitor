@@ -80,7 +80,7 @@ class ChartSeriesTest {
         val mem = pages.of(ChartKind.DOCKER_MEMORY)
         assertEquals(listOf("db", "web"), mem.lines.map { it.label })
         assertEquals(listOf(300f * 1024 * 1024, null), mem.lines[0].points)
-        assertEquals(Format.bytes(200.0 * 1024 * 1024 + 300.0 * 1024 * 1024), mem.headline())
+        assertEquals(Format.memory(200.0 * 1024 * 1024 + 300.0 * 1024 * 1024), mem.headline())
         val net = pages.of(ChartKind.DOCKER_NETWORK).lines.first { it.label == "web" }
         assertEquals(listOf(30f, 1024f * 1024), net.points)
         assertEquals(listOf(3f, 3f), pages.of(ChartKind.CPU).series[1])

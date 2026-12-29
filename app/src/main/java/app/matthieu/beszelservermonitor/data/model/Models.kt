@@ -76,6 +76,8 @@ data class SystemInfo(
     val cpu: Double = 0.0,
     @SerialName("mp") val memPct: Double = 0.0,
     @SerialName("dp") val diskPct: Double = 0.0,
+    /** Root file system only; 0 before Beszel 0.22. */
+    @SerialName("ip") val inodesPct: Double = 0.0,
     /** Deprecated bandwidth in MB/s, used when [bandwidthBytes] is absent. */
     @SerialName("b") val bandwidthMb: Double = 0.0,
     @SerialName("bb") val bandwidthBytes: Long = 0,
@@ -90,7 +92,7 @@ data class SystemInfo(
     /** [percent, charge state] */
     @SerialName("bat") val battery: List<Int> = emptyList(),
     @SerialName("rdn") val rootDiskName: String = "",
-    /** [total updates, security updates] */
+    /** [total, security, phased]: security is missing when unknown, phased (not in the total) when 0. */
     @SerialName("pu") val packageUpdates: List<Int> = emptyList(),
     @SerialName("jl") val systemdLogs: Boolean = false,
     @SerialName("p") val podman: Boolean = false,
@@ -250,6 +252,8 @@ enum class ContainerHealth { NONE, STARTING, HEALTHY, UNHEALTHY;
     }
 }
 
+private val EXIT_CODE = Regex("""^Exited \((\d+)\)""")
+
 /** `containers`: the live state of one Docker / Podman container. */
 @Serializable
 data class ContainerRecord(
@@ -261,7 +265,7 @@ data class ContainerRecord(
     val cpu: Double = 0.0,
     /** MB */
     val memory: Double = 0.0,
-    /** MB/s */
+    /** Sent and received, bytes per second */
     val net: Double = 0.0,
     val image: String = "",
     val ports: String = "",
@@ -270,7 +274,17 @@ data class ContainerRecord(
     val updatable: Boolean = false,
 ) {
     val health: ContainerHealth get() = ContainerHealth.from(rawHealth)
-    val isRunning: Boolean get() = status.startsWith("Up", ignoreCase = true)
+
+    // Same rules as the hub (IsStoppedStatus and IsCrashedStatus in entities/container). Stopped
+    // containers are only listed when the agent has DOCKER_STOPPED_CONTAINERS=true.
+    val isPaused: Boolean get() = status.endsWith("(Paused)", ignoreCase = true)
+    /** Old agents send running containers without a status. */
+    val isRunning: Boolean get() = status.isEmpty() || (status.startsWith("Up", ignoreCase = true) && !isPaused)
+    /** Restarting in a loop, dead, or exited with an error; 0 and 143 (SIGTERM) are normal stops. */
+    val isCrashed: Boolean
+        get() = status.startsWith("Restarting") || status.startsWith("Dead") ||
+            EXIT_CODE.find(status)?.groupValues?.get(1)?.let { it != "0" && it != "143" } == true
+    val hasProblem: Boolean get() = health == ContainerHealth.UNHEALTHY || isCrashed
 }
 
 enum class ServiceState { ACTIVE, INACTIVE, FAILED, ACTIVATING, DEACTIVATING, RELOADING;
