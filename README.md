@@ -3,7 +3,7 @@
 </p>
 <h1 align="center">Beszel Monitor</h1>
 <p align="center">
-<b>Android app for your <a href="https://beszel.dev">Beszel</a> hub</b>: every system, chart,
+<b>Unofficial Android app for your <a href="https://beszel.dev">Beszel</a> hub</b>: every system, chart,
 container, disk and alert of your homelab or servers, in your pocket.
 <br />
 Get it from <a href="https://github.com/MatthieuTinnes/BeszelServerMonitor/releases">Releases</a>.
@@ -20,6 +20,13 @@ Get it from <a href="https://github.com/MatthieuTinnes/BeszelServerMonitor/relea
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="30%" alt="System screen with CPU, memory, disk, network and temperature charts" />
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="30%" alt="S.M.A.R.T. disk health and systemd services" />
 </p>
+
+> [!IMPORTANT]
+> - **Unofficial app**: Beszel Monitor is an independent project, not affiliated with or endorsed
+>   by the Beszel project.
+> - **Needs a Beszel hub**: the app monitors nothing by itself. It only shows what your own running
+>   hub collects, and what works depends on that hub's version. Only the demo runs without one.
+> - **Latest hub version tested: Beszel 0.21.2**. Newer versions may work but have not been tested.
 
 ## Features
 
@@ -42,9 +49,6 @@ Get it from <a href="https://github.com/MatthieuTinnes/BeszelServerMonitor/relea
 The app talks to your hub and nothing else: no account of ours, no ads, no trackers. It signs in
 with the hub's email and password, over HTTPS or plain HTTP on a LAN.
 
-> Beszel Monitor is an independent client: it is not affiliated with the Beszel project and needs
-> a running Beszel hub (0.21 tested), except for its demo.
-
 ## Tech stack
 
 - **Kotlin** + **Jetpack Compose** (Material 3)
@@ -61,7 +65,7 @@ with the hub's email and password, over HTTPS or plain HTTP on a LAN.
 
 - Recent Android Studio (AGP 9.5, Kotlin 2.4)
 - JDK 17+ (the JBR bundled with Android Studio works)
-- A Beszel hub to sign in to, or the built-in demo
+- A Beszel hub to sign in to (latest version tested: 0.21.2), or the built-in demo
 
 ## Build
 
