@@ -18,7 +18,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /**
- * One background check: reads systems and alert rules from the hub, compares them with the
+ * One background check: reads systems, alert rules and reboots from the hub, compares them with the
  * previous check and notifies what changed. Runs in the app process, so it shares the session.
  */
 class MonitorWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -35,8 +35,14 @@ class MonitorWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         return try {
             val systems = repo.systems()
             val alerts = repo.alerts()
+            // An older hub without the history must not cost the rest of the check.
+            val reboots = try {
+                repo.rebootHistory()
+            } catch (_: HubException) {
+                null
+            }
             val previous = container.store.loadSnapshot(session.hubUrl)
-            val (events, snapshot) = AlertDiff.diff(previous, systems, alerts)
+            val (events, snapshot) = AlertDiff.diff(previous, systems, alerts, reboots)
             container.store.saveSnapshot(session.hubUrl, snapshot)
             container.notifier.show(events, settings)
             Result.success()

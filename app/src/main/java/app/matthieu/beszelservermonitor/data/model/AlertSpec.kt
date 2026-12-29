@@ -43,6 +43,9 @@ data class AlertSpec(
     }
 
     companion object {
+        /** Kind of a restart: never `triggered`, the hub only adds an already resolved history entry. */
+        const val REBOOT = "Reboot"
+
         const val MIN_DURATION = 1
         const val MAX_DURATION = 60
         const val DEFAULT_DURATION = 10
@@ -83,7 +86,7 @@ data class AlertSpec(
                 choices = listOf(0.0, 1.0, 2.0), since = V0_22,
             ),
             AlertSpec("SystemdFailed", hasThreshold = false, hasDuration = false, defaultValue = 0.0, since = V0_19),
-            AlertSpec("Reboot", hasThreshold = false, hasDuration = false, defaultValue = 0.0, since = V0_22),
+            AlertSpec(REBOOT, hasThreshold = false, hasDuration = false, defaultValue = 0.0, since = V0_22),
         )
 
         private val byName = ALL.associateBy { it.name }

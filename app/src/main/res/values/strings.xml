@@ -372,6 +372,8 @@
     <string name="notif_down_text">The hub no longer receives data from its agent.</string>
     <string name="notif_up_title">%1$s is back online</string>
     <string name="notif_up_text">Its agent is sending data again.</string>
+    <string name="notif_reboot_title">%1$s restarted</string>
+    <string name="notif_reboot_text">Detected by the hub: %1$s</string>
     <string name="notif_alert_above">%1$s: %2$s above %3$s</string>
     <string name="notif_alert_below">%1$s: %2$s below %3$s</string>
     <string name="notif_alert_text">Average over %1$s min</string>
@@ -447,7 +449,7 @@
     <string name="alert_desc_container_health">Triggers when a container\'s health check reports unhealthy</string>
     <string name="alert_desc_systemd_failed">Triggers when any systemd service enters the failed state</string>
     <string name="alert_desc_package_updates">Triggers when package updates are available. Only apt, dnf and zypper tell security updates apart.</string>
-    <string name="alert_desc_reboot">Sent by the hub when the system restarts; this app does not notify it</string>
+    <string name="alert_desc_reboot">Triggers when the system restarts</string>
     <string name="alert_updates_all">Normal and security</string>
     <string name="alert_updates_security">Security only</string>
     <string name="alert_updates_normal">Normal only</string>

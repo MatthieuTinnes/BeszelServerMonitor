@@ -7,6 +7,7 @@ import app.matthieu.beszelservermonitor.data.local.Session
 import app.matthieu.beszelservermonitor.data.local.SessionStore
 import app.matthieu.beszelservermonitor.data.model.AlertHistoryRecord
 import app.matthieu.beszelservermonitor.data.model.AlertRecord
+import app.matthieu.beszelservermonitor.data.model.AlertSpec
 import app.matthieu.beszelservermonitor.data.model.AuthResponse
 import app.matthieu.beszelservermonitor.data.model.ContainerInfoResponse
 import app.matthieu.beszelservermonitor.data.model.ContainerRecord
@@ -309,6 +310,15 @@ class BeszelRepository(
 
     suspend fun alertHistory(limit: Int = 100): List<AlertHistoryRecord> =
         pb.list("alerts_history", AlertHistoryRecord.serializer(), perPage = limit, sort = "-created").items
+
+    /** The latest restarts of the systems with a "Reboot" rule (Beszel 0.22+), newest first. */
+    suspend fun rebootHistory(limit: Int = 50): List<AlertHistoryRecord> = pb.list(
+        "alerts_history",
+        AlertHistoryRecord.serializer(),
+        perPage = limit,
+        filter = "name=${quote(AlertSpec.REBOOT)}",
+        sort = "-created",
+    ).items
 
     suspend fun containerLogs(systemId: String, containerId: String): String =
         pb.get("api/beszel/containers/logs", LogsResponse.serializer(), mapOf("system" to systemId, "container" to containerId)).logs

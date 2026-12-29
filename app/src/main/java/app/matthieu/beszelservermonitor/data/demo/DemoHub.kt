@@ -110,7 +110,7 @@ class DemoHub(private val live: Boolean = true) {
             "systemd_services" -> DemoData.SERVICES.filter { it.system == system }.map { it.json() }
             "smart_devices" -> DemoData.SMART.filter { it.system == system }.map { it.summary() }
             "alerts" -> alerts.map { it.json() }
-            "alerts_history" -> history.map { it.json() }
+            "alerts_history" -> NAME_FILTER.find(filter)?.groupValues?.get(1).let { name -> history.filter { name == null || it.name == name } }.map { it.json() }
             else -> emptyList()
         }
         return json(
@@ -176,6 +176,7 @@ class DemoHub(private val live: Boolean = true) {
 
         private const val VERSION = "0.22.0"
         private val SYSTEM_FILTER = Regex("system='([^']*)'")
+        private val NAME_FILTER = Regex("name='([^']*)'")
         private val TYPE_FILTER = Regex("type='([^']*)'")
     }
 }

@@ -247,7 +247,7 @@ class SessionStore(private val context: Context) {
     suspend fun loadSnapshot(hubUrl: String): MonitorSnapshot? {
         val prefs = context.dataStore.data.first()
         if (prefs[SNAP_HUB] != hubUrl) return null
-        return MonitorSnapshot(prefs[SNAP_DOWN] ?: emptySet(), prefs[SNAP_TRIGGERED] ?: emptySet())
+        return MonitorSnapshot(prefs[SNAP_DOWN] ?: emptySet(), prefs[SNAP_TRIGGERED] ?: emptySet(), prefs[SNAP_REBOOT])
     }
 
     suspend fun saveSnapshot(hubUrl: String, snapshot: MonitorSnapshot) {
@@ -255,6 +255,7 @@ class SessionStore(private val context: Context) {
             it[SNAP_HUB] = hubUrl
             it[SNAP_DOWN] = snapshot.down
             it[SNAP_TRIGGERED] = snapshot.triggered
+            if (snapshot.lastReboot == null) it.remove(SNAP_REBOOT) else it[SNAP_REBOOT] = snapshot.lastReboot
         }
     }
 
@@ -263,6 +264,7 @@ class SessionStore(private val context: Context) {
             it.remove(SNAP_HUB)
             it.remove(SNAP_DOWN)
             it.remove(SNAP_TRIGGERED)
+            it.remove(SNAP_REBOOT)
         }
     }
 
@@ -321,5 +323,6 @@ class SessionStore(private val context: Context) {
         val SNAP_HUB = stringPreferencesKey("snap_hub")
         val SNAP_DOWN = stringSetPreferencesKey("snap_down")
         val SNAP_TRIGGERED = stringSetPreferencesKey("snap_triggered")
+        val SNAP_REBOOT = stringPreferencesKey("snap_reboot")
     }
 }

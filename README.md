@@ -39,8 +39,8 @@ Get it from <a href="https://github.com/MatthieuTinnes/BeszelServerMonitor/relea
 - **Disks and services**: S.M.A.R.T. health and attributes, systemd services and their logs,
   temperature sensors.
 - **Alerts**: active alerts, history, and editing of the hub's alert rules (Beszel 0.18.7+).
-- **Notifications**: optional background checks for systems going down and alerts firing or
-  resolving.
+- **Notifications**: optional background checks for systems going down or rebooting, and alerts
+  firing or resolving.
 - **Demo**: "Try the demo" on the login screen opens a made-up homelab, with no hub nor network.
 - **Biometric sign-in**: on Android 10 and later, sign back in with your fingerprint or face
   instead of typing your password (optional).

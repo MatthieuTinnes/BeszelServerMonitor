@@ -360,6 +360,7 @@ internal object DemoData {
             rule("a6", "web", "CPU", 85.0, 5),
             rule("a7", "gpu", "GPU", 95.0, 10),
             rule("a8", "router", "Bandwidth", 100.0, 5),
+            rule("a9", "gpu", "Reboot", 0.0, 0),
         )
     }
 
@@ -376,6 +377,8 @@ internal object DemoData {
             entry("h4", "a6", "web", "CPU", 91.2, agoMin = 312, lastedMin = 18),
             entry("h5", "a7", "gpu", "GPU", 97.0, agoMin = 1_440, lastedMin = 42),
             entry("h6", "a5", "nas", "Temperature", 73.5, agoMin = 2_950, lastedMin = 9),
+            // As the hub records it: already resolved. It matches the uptime of the system.
+            entry("h7", "a9", "gpu", "Reboot", 0.0, agoMin = 4_542, lastedMin = 0),
         ).sortedByDescending { it.created }
     }
 

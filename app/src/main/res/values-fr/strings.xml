@@ -371,6 +371,8 @@
     <string name="notif_down_text">Le hub ne reçoit plus de données de son agent.</string>
     <string name="notif_up_title">%1$s est de nouveau en ligne</string>
     <string name="notif_up_text">Son agent envoie de nouveau des données.</string>
+    <string name="notif_reboot_title">%1$s a redémarré</string>
+    <string name="notif_reboot_text">Détecté par le hub : %1$s</string>
     <string name="notif_alert_above">%1$s : %2$s au-dessus de %3$s</string>
     <string name="notif_alert_below">%1$s : %2$s en dessous de %3$s</string>
     <string name="notif_alert_text">Moyenne sur %1$s min</string>
@@ -446,7 +448,7 @@
     <string name="alert_desc_container_health">Se déclenche quand le health check d’un conteneur le signale en échec</string>
     <string name="alert_desc_systemd_failed">Se déclenche quand un service systemd passe en échec</string>
     <string name="alert_desc_package_updates">Se déclenche quand des mises à jour de paquets sont disponibles. Seuls apt, dnf et zypper distinguent celles de sécurité.</string>
-    <string name="alert_desc_reboot">Envoyée par le hub quand le système redémarre ; cette app ne la notifie pas</string>
+    <string name="alert_desc_reboot">Se déclenche quand le système redémarre</string>
     <string name="alert_updates_all">Normales et sécurité</string>
     <string name="alert_updates_security">Sécurité seulement</string>
     <string name="alert_updates_normal">Normales seulement</string>

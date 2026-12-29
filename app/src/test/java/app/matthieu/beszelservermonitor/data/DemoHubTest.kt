@@ -121,6 +121,13 @@ class DemoHubTest {
     }
 
     @Test
+    fun recordsRebootsAsTheHubDoes() = runBlocking {
+        val reboot = pb.list("alerts_history", AlertHistoryRecord.serializer(), filter = "name='Reboot'").items.single()
+        assertEquals(reboot.created, reboot.resolved)
+        assertFalse(alerts().single { it.name == "Reboot" }.triggered)
+    }
+
+    @Test
     fun streamsUpdates() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val realtime = RealtimeClient(pb, scope)
