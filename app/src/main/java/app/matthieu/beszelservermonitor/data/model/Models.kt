@@ -108,7 +108,12 @@ data class SystemInfo(
     @SerialName("cn") val containers: List<Int> = emptyList(),
     /** Unix seconds of the last data from the agent; 0 when unknown. */
     @SerialName("ls") val lastSeen: Long = 0,
+    /** The agent is set up to read Proxmox VE, even if its last attempt failed. */
+    @SerialName("pvc") val proxmoxConfigured: Boolean = false,
+    /** Proxmox VE guests: [total, running]; missing when the last attempt failed. */
+    @SerialName("pve") val guests: List<Int> = emptyList(),
 ) {
+    val hasProxmox: Boolean get() = proxmoxConfigured || guests.isNotEmpty()
     val bandwidthBytesPerSec: Long
         get() = if (bandwidthBytes > 0) bandwidthBytes else (bandwidthMb * 1024 * 1024).toLong()
     val failedServices: Int get() = services.getOrNull(1) ?: 0
@@ -325,6 +330,67 @@ data class ContainerRecord(
         get() = status.startsWith("Restarting") || status.startsWith("Dead") ||
             EXIT_CODE.find(status)?.groupValues?.get(1)?.let { it != "0" && it != "143" } == true
     val hasProblem: Boolean get() = health == ContainerHealth.UNHEALTHY || isCrashed
+}
+
+/** `pve_guests`: a virtual machine or LXC container of a Proxmox VE node (Beszel 0.22+). */
+@Serializable
+data class PveGuestRecord(
+    val id: String,
+    val system: String = "",
+    val vmid: Long = 0,
+    val name: String = "",
+    /** "qemu" or "lxc" */
+    val type: String = "",
+    /** "running", "stopped", "paused", "suspended" or "unknown" */
+    val status: String = "",
+    /** Percent of the host's CPU */
+    val cpu: Double = 0.0,
+    /** vCPUs; can be fractional for LXC */
+    @SerialName("maxcpu") val vcpus: Double = 0.0,
+    /** Bytes */
+    val mem: Long = 0,
+    @SerialName("maxmem") val memTotal: Long = 0,
+    /** Bytes used; always 0 for qemu, whose usage Proxmox does not know */
+    val disk: Long = 0,
+    @SerialName("maxdisk") val diskTotal: Long = 0,
+    /** Bytes per second */
+    val netSent: Long = 0,
+    val netRecv: Long = 0,
+    val diskRead: Long = 0,
+    val diskWrite: Long = 0,
+    @SerialName("uptime") val uptimeSeconds: Long = 0,
+    @SerialName("tags") val rawTags: String = "",
+    /** State in the high-availability manager; empty when not managed */
+    @SerialName("hastate") val haState: String = "",
+) {
+    val isRunning: Boolean get() = status == "running"
+    val isVm: Boolean get() = type == "qemu"
+    val tags: List<String> get() = rawTags.split(';').map { it.trim() }.filter { it.isNotEmpty() }
+    val memPct: Double get() = if (memTotal > 0) mem * 100.0 / memTotal else 0.0
+}
+
+/** One point of `pve_stats`: every running guest of a system at that time. */
+@Serializable
+data class PveStatsRecord(
+    val created: String = "",
+    val stats: List<PveStat> = emptyList(),
+)
+
+@Serializable
+data class PveStat(
+    @SerialName("i") val vmid: Long = 0,
+    @SerialName("n") val name: String = "",
+    /** Percent of the host's CPU */
+    @SerialName("c") val cpu: Double = 0.0,
+    /** MB */
+    @SerialName("m") val mem: Double = 0.0,
+    /** [sent, received] bytes per second; left out when both are 0 */
+    @SerialName("b") val bandwidth: List<Long> = emptyList(),
+    /** [read, write] bytes per second; left out when both are 0 */
+    @SerialName("d") val diskIo: List<Long> = emptyList(),
+) {
+    val netBps: Long get() = bandwidth.sum()
+    val diskBps: Long get() = diskIo.sum()
 }
 
 enum class ServiceState { ACTIVE, INACTIVE, FAILED, ACTIVATING, DEACTIVATING, RELOADING;

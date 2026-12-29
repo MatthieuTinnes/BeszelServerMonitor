@@ -2,7 +2,9 @@ package app.matthieu.beszelservermonitor.data
 
 import app.matthieu.beszelservermonitor.data.model.ContainerHealth
 import app.matthieu.beszelservermonitor.data.model.ContainerRecord
+import app.matthieu.beszelservermonitor.data.model.PveGuestRecord
 import app.matthieu.beszelservermonitor.data.model.StatsRecord
+import app.matthieu.beszelservermonitor.data.model.SystemInfo
 import app.matthieu.beszelservermonitor.data.model.SystemRecord
 import app.matthieu.beszelservermonitor.data.model.SystemStatus
 import app.matthieu.beszelservermonitor.data.remote.BeszelJson
@@ -86,6 +88,26 @@ class ModelsTest {
     }
 
     @Test
+    fun parsesProxmoxGuests() {
+        val vm = BeszelJson.decodeFromString(
+            PveGuestRecord.serializer(),
+            """{"collectionName":"pve_guests","id":"g1","system":"s1","vmid":101,"name":"docker","type":"qemu","status":"running","cpu":9.41,
+               "maxcpu":1.5,"mem":4294967296,"maxmem":17179869184,"disk":0,"maxdisk":214748364800,"netSent":10,"netRecv":20,
+               "diskRead":30,"diskWrite":40,"uptime":3600,"tags":"prod; docker;","hastate":"started","updated":1796500000000}""",
+        )
+        assertTrue(vm.isRunning)
+        assertTrue(vm.isVm)
+        assertEquals(listOf("prod", "docker"), vm.tags)
+        assertEquals(1.5, vm.vcpus, 0.0)
+        assertEquals(25.0, vm.memPct, 0.001)
+        assertEquals(214_748_364_800L, vm.diskTotal)
+        val stopped = PveGuestRecord(id = "g2", type = "lxc", status = "stopped")
+        assertFalse(stopped.isRunning)
+        assertTrue(stopped.tags.isEmpty())
+        assertEquals(0.0, stopped.memPct, 0.0)
+    }
+
+    @Test
     fun systemsWithoutTagsParse() {
         listOf("""{"id":"s","tags":null}""", """{"id":"s"}""", """{"id":"s","tags":[]}""").forEach {
             assertTrue(BeszelJson.decodeFromString(SystemRecord.serializer(), it).tags.isEmpty())
@@ -107,6 +129,11 @@ class ModelsTest {
         assertEquals(2_000L, s.info.receivedBytes)
         assertEquals(listOf(8, 1), s.info.containers)
         assertEquals(1_796_500_000L, s.info.lastSeen)
+        assertEquals(listOf(4, 2), s.info.guests)
+        assertTrue(s.info.hasProxmox)
+        // Configured, but the last poll failed; and a hub that knows nothing of Proxmox.
+        assertTrue(SystemInfo(proxmoxConfigured = true).hasProxmox)
+        assertFalse(SystemInfo().hasProxmox)
         val c = BeszelJson.decodeFromString(
             ContainerRecord.serializer(),
             """{"id":"c","status":"Up 2 days","net":1048576,"stack":"web","diskIo":true,"diskRead":10,"diskWrite":0}""",

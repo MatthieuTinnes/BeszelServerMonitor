@@ -293,6 +293,20 @@
     <string name="container_ram">RAM %1$s</string>
     <string name="container_update_available">Image update available</string>
 
+    <!-- Proxmox guests -->
+    <string name="guests_title">Proxmox guests</string>
+    <string name="guests_running">Running: %1$d of %2$d</string>
+    <string name="guests_empty">No virtual machine or container reported by this node.</string>
+    <string name="guests_no_match">No guest matches this search.</string>
+    <string name="guests_search">Search name, ID, tag…</string>
+    <string name="guest_vm">VM %1$d</string>
+    <string name="guest_lxc">LXC %1$d</string>
+    <string name="guest_vcpus">%1$s vCPU</string>
+    <string name="guest_ha">HA %1$s</string>
+    <string name="guest_suspended">suspended</string>
+    <string name="guest_unknown">unknown</string>
+    <string name="chart_guest_cpu">CPU (% of the host)</string>
+
     <!-- Alerts -->
     <string name="alerts_title">Alerts</string>
     <plurals name="alerts_active">

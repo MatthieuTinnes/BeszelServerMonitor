@@ -111,7 +111,10 @@ class PocketBaseClient(
         ),
     )
 
-    /** Every record matching [filter], page after page, like the SDK's getFullList. */
+    /**
+     * Every record matching [filter], page after page, like the SDK's getFullList. For a
+     * collection that older hubs do not have, [optional] turns their 404 into an empty list.
+     */
     suspend fun <T> fullList(
         collection: String,
         itemSerializer: KSerializer<T>,
@@ -119,11 +122,17 @@ class PocketBaseClient(
         sort: String? = null,
         fields: String? = null,
         batch: Int = 500,
+        optional: Boolean = false,
     ): List<T> {
         val all = ArrayList<T>()
         var page = 1
         while (true) {
-            val result = list(collection, itemSerializer, page, batch, filter, sort, fields)
+            val result = try {
+                list(collection, itemSerializer, page, batch, filter, sort, fields)
+            } catch (e: HubException) {
+                if (optional && e.status == 404) return emptyList()
+                throw e
+            }
             all += result.items
             if (result.items.size < batch) return all
             page++

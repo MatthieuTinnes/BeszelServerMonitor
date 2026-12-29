@@ -17,8 +17,8 @@ import kotlin.math.roundToLong
 import kotlin.math.sin
 
 /**
- * The made-up homelab served by [DemoHub]: nine systems, one offline and one paused, with their
- * containers, services, disks and alert rules, in the JSON of a Beszel 0.22 hub.
+ * The made-up homelab served by [DemoHub]: ten systems, one offline and one paused, with their
+ * containers, Proxmox guests, services, disks and alert rules, in the JSON of a Beszel 0.22 hub.
  */
 internal object DemoData {
 
@@ -76,6 +76,11 @@ internal object DemoData {
                 put("bs", bandwidth / 4)
                 put("br", bandwidth - bandwidth / 4)
                 if (swap != null) put("sp", swap)
+                val guests = GUESTS.filter { it.system == id }
+                if (guests.isNotEmpty()) {
+                    put("pvc", true)
+                    putJsonArray("pve") { add(guests.size); add(guests.count { it.running }) }
+                }
                 val containers = CONTAINERS.filter { it.system == id }
                 if (containers.isNotEmpty()) putJsonArray("cn") { add(containers.count { it.running }); add(containers.count { it.problem }) }
                 put("v", agent)
@@ -143,6 +148,54 @@ internal object DemoData {
             put("diskIo", true)
             put("diskRead", (disk.first * (1 + 0.4 * w)).roundToLong())
             put("diskWrite", (disk.second * (1 - 0.4 * w)).roundToLong())
+        }
+    }
+
+    class DemoGuest(
+        val vmid: Int,
+        val name: String,
+        /** "qemu" or "lxc" */
+        val type: String,
+        /** Percent of the host's CPU. */
+        val cpu: Double,
+        val vcpus: Int,
+        val memMb: Double,
+        val memMaxGb: Int,
+        val diskGb: Int,
+        val diskMaxGb: Int,
+        /** Bytes per second. */
+        val net: Long = 0,
+        val io: Long = 0,
+        val uptimeDays: Int = 0,
+        val status: String = "running",
+        val tags: String = "",
+        val ha: String = "",
+        val system: String = "pve",
+    ) {
+        val running: Boolean get() = status == "running"
+
+        fun json(tick: Int?) = buildJsonObject {
+            val w = if (tick != null && running) wave(tick, vmid) else 0.0
+            put("id", "$system-$vmid")
+            put("system", system)
+            put("vmid", vmid)
+            put("name", name)
+            put("type", type)
+            put("status", status)
+            put("cpu", round2(cpu * (1 + 0.3 * w)))
+            put("maxcpu", vcpus)
+            put("mem", (memMb * MIB).roundToLong())
+            put("maxmem", memMaxGb * GIB)
+            put("disk", diskGb * GIB)
+            put("maxdisk", diskMaxGb * GIB)
+            put("netSent", (net * 0.3 * (1 + 0.4 * w)).roundToLong())
+            put("netRecv", (net * 0.7 * (1 + 0.4 * w)).roundToLong())
+            put("diskRead", (io * 0.6 * (1 + 0.4 * w)).roundToLong())
+            put("diskWrite", (io * 0.4 * (1 - 0.4 * w)).roundToLong())
+            put("uptime", uptimeDays * 86_400L)
+            put("tags", tags)
+            put("hastate", ha)
+            put("updated", System.currentTimeMillis())
         }
     }
 
@@ -285,6 +338,11 @@ internal object DemoData {
             tags = listOf("network"),
         ),
         DemoSystem(
+            "pve", "pve-01", "up", "10.0.0.7", cpu = 26.0, mem = 63.0, disk = 44.0, os = "Debian GNU/Linux 13 (trixie)",
+            cpuModel = "Intel Core i9-12900H", cores = 14, memGb = 64, uptimeDays = 54, temp = 55.0, bandwidth = 4_300_000,
+            tags = listOf("homelab"), swap = 9.0,
+        ),
+        DemoSystem(
             "backup", "backup-offsite", "down", "backup.example.net", cpu = 0.0, mem = 0.0, disk = 0.0,
             os = "Debian GNU/Linux 12 (bookworm)", cpuModel = "Intel Atom C3558", cores = 4, memGb = 8, uptimeDays = 0,
             silentMin = 184, tags = listOf("storage"),
@@ -315,6 +373,16 @@ internal object DemoData {
         DemoContainer("c16", "db", "pgbouncer", "edoburu/pgbouncer:1.23.1", 1.1, 22.0, 1.94, ports = "6432", stack = "shop"),
         DemoContainer("c17", "dns", "pihole", "pihole/pihole:2024.07.0", 1.4, 118.0, 0.07, ports = "53, 80"),
         DemoContainer("c18", "gpu", "ollama", "ollama/ollama:0.4.7", 22.6, 6_850.0, 0.31, ports = "11434"),
+    )
+
+    val GUESTS = listOf(
+        DemoGuest(101, "docker-host", "qemu", 9.4, 6, 11_800.0, 16, 0, 200, net = 1_900_000, io = 2_600_000, uptimeDays = 54, tags = "docker;prod", ha = "started"),
+        DemoGuest(102, "home-assistant", "qemu", 2.1, 2, 2_950.0, 4, 0, 32, net = 140_000, io = 210_000, uptimeDays = 54, tags = "prod", ha = "started"),
+        DemoGuest(103, "windows-11", "qemu", 0.0, 8, 0.0, 16, 0, 256, status = "stopped", tags = "desktop"),
+        DemoGuest(104, "k3s-lab", "qemu", 0.0, 4, 0.0, 8, 0, 64, status = "paused", tags = "lab"),
+        DemoGuest(110, "adguard", "lxc", 0.3, 1, 96.0, 1, 1, 4, net = 60_000, io = 12_000, uptimeDays = 54, tags = "network"),
+        DemoGuest(111, "paperless", "lxc", 1.6, 2, 1_780.0, 2, 14, 32, net = 35_000, io = 480_000, uptimeDays = 9),
+        DemoGuest(112, "unifi", "lxc", 1.1, 2, 1_240.0, 3, 6, 16, net = 90_000, io = 150_000, uptimeDays = 21, tags = "network"),
     )
 
     val SERVICES = listOf(
@@ -511,6 +579,31 @@ internal object DemoData {
                                 put("m", round1(c.memory * (1 + 0.08 * w)))
                                 putJsonArray("b") { add(rate((c.net * 300_000).roundToLong(), w)); add(rate((c.net * 700_000).roundToLong(), -w)) }
                                 putJsonArray("d") { add(rate(c.disk.first, w)); add(rate(c.disk.second, -w)) }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun guestStats(systemId: String, type: String, live: Boolean): List<JsonElement> {
+        val guests = GUESTS.filter { it.system == systemId && it.running }
+        if (guests.isEmpty()) return emptyList()
+        return points(type, live).map { (time, i) ->
+            buildJsonObject {
+                put("created", pbDate(time))
+                putJsonArray("stats") {
+                    guests.forEach { g ->
+                        val w = wave(i, g.vmid)
+                        add(
+                            buildJsonObject {
+                                put("i", g.vmid)
+                                put("n", g.name)
+                                put("c", round2(max(0.05, g.cpu * (1 + 0.5 * w))))
+                                put("m", round1(g.memMb * (1 + 0.06 * w)))
+                                putJsonArray("b") { add(rate((g.net * 0.24).roundToLong(), w)); add(rate((g.net * 0.56).roundToLong(), w)) }
+                                putJsonArray("d") { add(rate((g.io * 0.48).roundToLong(), -w)); add(rate((g.io * 0.32).roundToLong(), w)) }
                             },
                         )
                     }

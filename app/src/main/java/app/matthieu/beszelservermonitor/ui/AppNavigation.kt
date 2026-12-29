@@ -29,6 +29,7 @@ import app.matthieu.beszelservermonitor.ui.screens.alerts.AlertsScreen
 import app.matthieu.beszelservermonitor.ui.screens.containers.ContainersScreen
 import app.matthieu.beszelservermonitor.ui.screens.disks.DisksScreen
 import app.matthieu.beszelservermonitor.ui.screens.fleet.FleetScreen
+import app.matthieu.beszelservermonitor.ui.screens.guests.GuestsScreen
 import app.matthieu.beszelservermonitor.ui.screens.settings.SettingsScreen
 import app.matthieu.beszelservermonitor.ui.screens.system.SystemScreen
 import app.matthieu.beszelservermonitor.ui.theme.LocalBento
@@ -39,6 +40,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object AlertsRoute
 @Serializable data object SettingsRoute
 @Serializable data class SystemRoute(val id: String)
+@Serializable data class GuestsRoute(val id: String)
 @Serializable data class DisksRoute(val id: String, val tab: Int = 0)
 
 /** ViewModel scoped to the current destination, built from the app container. */
@@ -92,7 +94,11 @@ fun AppNavigation(
                     onBack = { nav.popBackStack() },
                     onDisks = { tab -> nav.navigate(DisksRoute(route.id, tab)) },
                     onContainers = { nav.navigate(ContainersRoute(route.id)) },
+                    onGuests = { nav.navigate(GuestsRoute(route.id)) },
                 )
+            }
+            composable<GuestsRoute> { backStack ->
+                GuestsScreen(systemId = backStack.toRoute<GuestsRoute>().id, onBack = { nav.popBackStack() })
             }
             composable<DisksRoute> { backStack ->
                 val route = backStack.toRoute<DisksRoute>()

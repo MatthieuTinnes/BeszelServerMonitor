@@ -6,6 +6,8 @@ import app.matthieu.beszelservermonitor.data.ChartRange
 import app.matthieu.beszelservermonitor.data.model.ContainerStat
 import app.matthieu.beszelservermonitor.data.model.ContainerStatsRecord
 import app.matthieu.beszelservermonitor.data.model.GpuStats
+import app.matthieu.beszelservermonitor.data.model.PveStat
+import app.matthieu.beszelservermonitor.data.model.PveStatsRecord
 import app.matthieu.beszelservermonitor.data.model.StatsRecord
 import app.matthieu.beszelservermonitor.data.model.SystemStats
 import app.matthieu.beszelservermonitor.ui.Format
@@ -18,6 +20,8 @@ enum class ChartKind {
     DOCKER_CPU, DOCKER_MEMORY, DOCKER_NETWORK, DOCKER_DISK_IO,
     LOAD, TEMPERATURE, GPU, GPU_POWER, GPU_VRAM,
     EXTRA_DISK, EXTRA_INODES, EXTRA_DISK_IO, BATTERY,
+    // Proxmox guests, on their own screen
+    GUEST_CPU, GUEST_MEMORY, GUEST_NETWORK, GUEST_DISK_IO,
 }
 
 enum class ChartUnit {
@@ -141,6 +145,7 @@ object ChartPicks {
 
 object ChartSeries {
 
+    /** Containers, or Proxmox guests, shown on a chart until the user picks. */
     private const val DOCKER_SHOWN = 5
 
     /**
@@ -155,7 +160,7 @@ object ChartSeries {
         range: ChartRange,
         peaks: Boolean = false,
     ): List<ChartData> {
-        val (points, times) = withGaps(records, range)
+        val (points, times) = withGaps(records, range, StatsRecord::created, StatsRecord::stats)
         if (points.none { it != null }) return emptyList()
         val from = times.firstOrNull { it != null }?.let(Instant::ofEpochMilli)
         val to = times.lastOrNull { it != null }?.let(Instant::ofEpochMilli)
@@ -341,19 +346,50 @@ object ChartSeries {
         return pages.filter { it.lines.isNotEmpty() }
     }
 
-    /** Points with a null inserted at each gap, and the time of each point. */
-    private fun withGaps(records: List<StatsRecord>, range: ChartRange): Pair<List<SystemStats?>, List<Long?>> {
-        val out = ArrayList<SystemStats?>(records.size + 4)
+    /** The charts of the Proxmox guests screen: one line per guest, null while it is not running. */
+    fun guests(records: List<PveStatsRecord>, range: ChartRange): List<ChartData> {
+        val (points, times) = withGaps(records, range, PveStatsRecord::created) { r -> r.stats.associateBy { it.vmid } }
+        // The latest name of each guest, with its ID when two share it.
+        val names = points.filterNotNull().flatMap { it.values }.associate { it.vmid to it.name.ifBlank { it.vmid.toString() } }
+        if (names.isEmpty()) return emptyList()
+        val shared = names.values.groupingBy { it }.eachCount()
+        val labels = names
+            .mapValues { (id, name) -> if (shared.getValue(name) > 1) "$name #$id" else name }
+            .toList()
+            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.second })
+        val instants = times.map { it?.let(Instant::ofEpochMilli) }
+
+        fun page(key: String, kind: ChartKind, unit: ChartUnit, f: (PveStat) -> Number): ChartData {
+            val lines = labels.map { (id, label) -> ChartLine(label, points.map { p -> p?.get(id)?.let(f)?.toFloat() }) }
+            return ChartData(
+                key, kind, lines, unit, null, Headline.SUM,
+                pickable = lines.size > 1,
+                defaultShown = topByMean(lines, DOCKER_SHOWN),
+                from = instants.firstOrNull { it != null }, to = instants.lastOrNull { it != null }, times = instants,
+            )
+        }
+        return buildList {
+            add(page("guest-cpu", ChartKind.GUEST_CPU, ChartUnit.PERCENT) { it.cpu })
+            add(page("guest-memory", ChartKind.GUEST_MEMORY, ChartUnit.MEMORY) { it.mem * 1024 * 1024 })
+            val stats = records.flatMap { it.stats }
+            if (stats.any { it.netBps > 0 }) add(page("guest-network", ChartKind.GUEST_NETWORK, ChartUnit.NET_RATE) { it.netBps })
+            if (stats.any { it.diskBps > 0 }) add(page("guest-disk-io", ChartKind.GUEST_DISK_IO, ChartUnit.DISK_RATE) { it.diskBps })
+        }
+    }
+
+    /** The [value] of each record with a null inserted at each gap, and the time of each point. */
+    private fun <R, T : Any> withGaps(records: List<R>, range: ChartRange, created: (R) -> String, value: (R) -> T): Pair<List<T?>, List<Long?>> {
+        val out = ArrayList<T?>(records.size + 4)
         val times = ArrayList<Long?>(records.size + 4)
         var prev: Instant? = null
         val limit = range.intervalSeconds * 1500 // ms, 1.5 × interval
         for (r in records) {
-            val t = Format.parseDate(r.created)
+            val t = Format.parseDate(created(r))
             if (prev != null && t != null && t.toEpochMilli() - prev.toEpochMilli() > limit) {
                 out += null
                 times += null
             }
-            out += r.stats
+            out += value(r)
             times += t?.toEpochMilli()
             if (t != null) prev = t
         }

@@ -107,6 +107,8 @@ class DemoHub(private val live: Boolean = true) {
             "system_stats" -> system?.let { DemoData.stats(it, type, live) }.orEmpty()
             "container_stats" -> system?.let { DemoData.containerStats(it, type, live) }.orEmpty()
             "containers" -> DemoData.CONTAINERS.filter { system == null || it.system == system }.sortedByDescending { it.memory }.map { it.json(tick()) }
+            "pve_guests" -> DemoData.GUESTS.filter { it.system == system }.map { it.json(tick()) }
+            "pve_stats" -> system?.let { DemoData.guestStats(it, type, live) }.orEmpty()
             "systemd_services" -> DemoData.SERVICES.filter { it.system == system }.map { it.json() }
             "smart_devices" -> DemoData.SMART.filter { it.system == system }.map { it.summary() }
             "alerts" -> alerts.map { it.json() }

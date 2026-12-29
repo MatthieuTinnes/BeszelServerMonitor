@@ -15,6 +15,8 @@ import app.matthieu.beszelservermonitor.data.model.ContainerStatsRecord
 import app.matthieu.beszelservermonitor.data.model.HubInfo
 import app.matthieu.beszelservermonitor.data.model.HubVersion
 import app.matthieu.beszelservermonitor.data.model.LogsResponse
+import app.matthieu.beszelservermonitor.data.model.PveGuestRecord
+import app.matthieu.beszelservermonitor.data.model.PveStatsRecord
 import app.matthieu.beszelservermonitor.data.model.RealtimeEvent
 import app.matthieu.beszelservermonitor.data.model.SmartAttribute
 import app.matthieu.beszelservermonitor.data.model.SmartAttributes
@@ -238,6 +240,24 @@ class BeszelRepository(
         ContainerRecord.serializer(),
         filter = systemId?.let { "system=${quote(it)}" },
         sort = "-memory",
+    )
+
+    /** Proxmox VE guests of a system; empty on hubs before 0.22. */
+    suspend fun pveGuests(systemId: String): List<PveGuestRecord> = pb.fullList(
+        "pve_guests",
+        PveGuestRecord.serializer(),
+        filter = "system=${quote(systemId)}",
+        sort = "vmid",
+        optional = true,
+    )
+
+    suspend fun pveStats(systemId: String, range: ChartRange): List<PveStatsRecord> = pb.fullList(
+        "pve_stats",
+        PveStatsRecord.serializer(),
+        filter = "system=${quote(systemId)} && type=${quote(range.type)} && created > ${quote(since(range))}",
+        sort = "created",
+        fields = "created,stats",
+        optional = true,
     )
 
     suspend fun systemdServices(systemId: String): List<SystemdServiceRecord> = pb.fullList(

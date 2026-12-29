@@ -9,6 +9,8 @@ import app.matthieu.beszelservermonitor.data.model.ContainerInfoResponse
 import app.matthieu.beszelservermonitor.data.model.ContainerRecord
 import app.matthieu.beszelservermonitor.data.model.ContainerStatsRecord
 import app.matthieu.beszelservermonitor.data.model.LogsResponse
+import app.matthieu.beszelservermonitor.data.model.PveGuestRecord
+import app.matthieu.beszelservermonitor.data.model.PveStatsRecord
 import app.matthieu.beszelservermonitor.data.model.SmartAttributes
 import app.matthieu.beszelservermonitor.data.model.SmartDeviceRecord
 import app.matthieu.beszelservermonitor.data.model.StatsRecord
@@ -95,8 +97,17 @@ class DemoHubTest {
             pb.fullList("container_stats", ContainerStatsRecord.serializer(), nas),
             ChartRange.H1,
         ).map { it.kind }.toSet()
-        val absent = setOf(ChartKind.GPU, ChartKind.GPU_POWER, ChartKind.GPU_VRAM, ChartKind.BATTERY)
+        val absent = setOf(
+            ChartKind.GPU, ChartKind.GPU_POWER, ChartKind.GPU_VRAM, ChartKind.BATTERY,
+            ChartKind.GUEST_CPU, ChartKind.GUEST_MEMORY, ChartKind.GUEST_NETWORK, ChartKind.GUEST_DISK_IO,
+        )
         assertEquals(ChartKind.entries.toSet() - absent, charts)
+
+        val proxmox = systems.single { it.info.hasProxmox }
+        val guests = pb.fullList("pve_guests", PveGuestRecord.serializer(), "system='${proxmox.id}'")
+        assertEquals(proxmox.info.guests, listOf(guests.size, guests.count { it.isRunning }))
+        val guestStats = pb.fullList("pve_stats", PveStatsRecord.serializer(), "system='${proxmox.id}' && type='1m'")
+        assertEquals(4, ChartSeries.guests(guestStats, ChartRange.H1).size)
 
         val container = pb.fullList("containers", ContainerRecord.serializer()).first()
         val query = mapOf("system" to container.system, "container" to container.id)
